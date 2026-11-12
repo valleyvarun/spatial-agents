@@ -43,6 +43,7 @@ export class AgentDriver {
   constructor(agent) { this.agent = agent; this.target = null; this.origin = null; }
 
   update(game, dt) {
+    if (game.controlMode !== 'agent') return;
     let remaining = dt;
     while (remaining > 1e-8 && game.state === 'playing') {
       const view = observe(game);
@@ -51,7 +52,7 @@ export class AgentDriver {
         this.origin = view.position;
         this.retreating = false;
       }
-      if (!this.target) { game.update(remaining, { move: 0 }); break; }
+      if (!this.target) { game.update(remaining, { move: 0 }, 'agent'); break; }
       // Reassess threats during a segment, not only when reaching a crossing.
       const danger = view.monsters.some(m => distance(m, view.position) < 3.2
         && (m.x - view.position.x) * (this.target.x - view.position.x)
@@ -73,9 +74,9 @@ export class AgentDriver {
       const turn = Math.atan2(Math.sin(desired - game.player.heading), Math.cos(desired - game.player.heading));
       let move = 1;
       if (Math.abs(turn) > Math.PI * 0.75) move = -1;
-      else if (Math.abs(turn) > 0.1) game.turn(Math.sign(turn));
+      else if (Math.abs(turn) > 0.1) game.turn(Math.sign(turn), 'agent');
       const step = Math.min(remaining, 0.05, gap / WORLD.playerSpeed);
-      game.update(step, { move });
+      game.update(step, { move }, 'agent');
       remaining -= step;
     }
   }

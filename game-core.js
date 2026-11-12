@@ -203,11 +203,12 @@ export class Game {
 
   _reset() {
     this.state = 'ready';
+    this.controlMode = 'user';
     this.layout = LAYOUTS[this.layoutIndex];
     this.player = { ...this.layout.start, heading: 0 };
     this.battery = 1;
     this.elapsed = 0;
-    this.route = [{ time: 0, x: this.player.x, z: this.player.z, heading: this.player.heading }];
+    this.route = [{ time: 0, x: this.player.x, z: this.player.z, heading: this.player.heading, battery: this.battery }];
     this.lossReason = null;
     this.lastHit = null;
     this.pickups = this.layout.pickups.map((pickup) => ({ ...pickup, collected: false }));
@@ -242,7 +243,7 @@ export class Game {
   // A/D chooses the useful action for the current road: change one lane between
   // junctions, or take the left/right road when at or approaching a junction.
   steer(side) {
-    if (this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
+    if (this.controlMode !== 'user' || this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
     this._heldSteer = Math.sign(side);
     this._steerTurnUsed = false;
     if (this._requestSteeringTurn()) return true;
@@ -268,7 +269,7 @@ export class Game {
   // A lane change is relative to the cursor's facing, not the world's axes.
   // It is independent of graph nodes, so even a quick tap works mid-block.
   changeLane(side) {
-    if (this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
+    if (this.controlMode !== 'user' || this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
     const headingIndex = this._headingIndex();
     const axis = headingIndex % 2 === 0 ? 'x' : 'z';
     const target = this._laneShift?.target ?? this.player[axis];
@@ -295,12 +296,25 @@ export class Game {
 
   // Explicit turn shortcuts can also be pressed ahead of a junction. They wait
   // for road lane centers to meet, preventing turns through building corners.
-  turn(side) {
-    if (this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
+  turn(side, controller = 'user') {
+    if (controller !== this.controlMode || this.state !== 'playing' || !Number.isFinite(side) || !side) return false;
     this._pendingTurn = Math.sign(side);
     this._assistTurnAlignment = false;
     this._turnIfAligned();
     return true;
+  }
+
+  cancelSteering() {
+    this._pendingTurn = 0;
+    this._assistTurnAlignment = false;
+    this._heldSteer = 0;
+    this._steerTurnUsed = false;
+    // Complete an in-progress lane shift so the cursor stays on a valid lane.
+  }
+
+  setControlMode(mode) {
+    this.controlMode = mode === 'agent' ? 'agent' : 'user';
+    this.cancelSteering();
   }
 
   _headingIndex() {
@@ -398,8 +412,7 @@ export class Game {
   pause() {
     if (this.state === 'playing') {
       this.state = 'paused';
-      this._heldSteer = 0;
-      this._steerTurnUsed = false;
+      this.cancelSteering();
     }
   }
 
@@ -419,8 +432,8 @@ export class Game {
     return items[Math.floor(fraction * items.length)];
   }
 
-  update(dt, input = { move: 0 }) {
-    if (this.state !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
+  update(dt, input = { move: 0 }, controller = 'user') {
+    if (controller !== this.controlMode || this.state !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
     const move = Number.isFinite(input?.move) ? Math.sign(input.move) : 0;
     const steer = Number.isFinite(input?.steer) ? Math.sign(input.steer) : 0;
     if (steer !== this._heldSteer) {
@@ -435,7 +448,8 @@ export class Game {
       this._requestSteeringTurn();
       this._updatePlayer(step, move);
       this.elapsed += step;
-      this.route.push({ time: this.elapsed, x: this.player.x, z: this.player.z, heading: this.player.heading });
+      const frame = { time: this.elapsed, x: this.player.x, z: this.player.z, heading: this.player.heading, battery: this.battery };
+      this.route.push(frame);
       this.battery = Math.max(0, this.battery - step / WORLD.batterySeconds);
       if (this.elapsed + EPSILON >= this._nextSpawn) {
         this._openSpawnDoor();
@@ -451,12 +465,14 @@ export class Game {
         this.battery = Math.max(0, this.battery - GAMEPLAY.monsterDamage);
         this.lastHit = { at: this.elapsed };
         if (this.battery <= EPSILON) {
+          frame.battery = 0;
           this.state = 'lost';
           this.lossReason = 'monster';
           break;
         }
       }
       this._collectPickups(previousPlayer);
+      frame.battery = this.battery;
       if (this.distance <= 2.4 && this.battery > EPSILON) {
         this.state = 'won';
       } else if (this.battery <= EPSILON) {
@@ -480,6 +496,7 @@ export class Game {
       if (pickup.collected || !sweptContact(previousPlayer, this.player, pickup, pickup,
         GAMEPLAY.playerRadius + GAMEPLAY.pickupRadius)) continue;
       pickup.collected = true;
+      pickup.collectedAt = this.elapsed;
       const previousBattery = this.battery;
       this.battery = Math.min(1, this.battery + GAMEPLAY.rechargeAmount);
       this.rechargeCount += 1;

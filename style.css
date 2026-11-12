@@ -105,7 +105,7 @@ body[data-state="lost"] #overlay-description{max-width:100%;line-height:1.65}
 .replay-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 0}
 .replay-heading h3{margin:0;font-size:13px;font-weight:500}
 .replay-heading span{font:9px Consolas,monospace;letter-spacing:.12em;color:#ad91c4}
-#replay-canvas{display:block;width:100%;height:clamp(220px,34vh,360px)}
+#replay-canvas{display:block;width:100%;height:clamp(220px,34vh,360px);background:#000;image-rendering:pixelated}
 .replay-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 16px 14px}
 .replay-controls button{border:1px solid #644a7a;background:#281935;padding:8px 12px;min-height:36px;font-size:11px;line-height:1.2}
 .replay-controls button:hover{background:#463057}

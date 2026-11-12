@@ -169,6 +169,7 @@ function createGame() {
   function prepareRun() {
     lastHitAt = -1;
     controlMode = $('input[name="control-mode"]:checked').value;
+    game.setControlMode(controlMode);
     agentDriver = controlMode === 'agent' ? new AgentDriver(new ExplorerAgent()) : null;
     document.body.dataset.mode = controlMode;
     lastLowWarning = false;
@@ -181,7 +182,10 @@ function createGame() {
   }
 
   function focusGame() { canvas.focus({ preventScroll: true }); }
-  function clearInput() { pressed.clear(); steering.clear(); }
+  function clearInput() {
+    pressed.clear(); steering.clear();
+    if (controlMode === 'user') game.cancelSteering();
+  }
   function begin() {
     clearInput();
     const resuming = game.state === 'paused';
@@ -225,7 +229,7 @@ function createGame() {
     $('#mode-picker').hidden = game.state === 'paused' || game.state === 'playing';
     const ended = game.state === 'won' || game.state === 'lost';
     $('#route-replay').hidden = !ended;
-    if (ended) replay.setRun(game.layout, game.route, game.state);
+    if (ended) replay.setRun(game.layout, game.route, game.state, game.pickups);
     else replay.clear();
     const nextCity = LAYOUTS[(game.layoutIndex + 1) % LAYOUTS.length].name;
     const copy = {
@@ -388,6 +392,7 @@ function createGame() {
   window.addEventListener('keyup', (event) => {
     pressed.delete(event.code);
     steering.delete(event.code);
+    if (controlMode === 'user' && (keySteers[event.code] || keyTurns[event.code]) && !steering.size) game.cancelSteering();
   });
   window.addEventListener('blur', () => { clearInput(); if (game.state === 'playing') pause(); });
   document.addEventListener('visibilitychange', () => {
@@ -410,6 +415,7 @@ function createGame() {
     for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(eventName, () => {
       pressed.delete(key);
       steering.delete(key);
+      if (controlMode === 'user' && button.dataset.steer && !steering.size) game.cancelSteering();
     });
   }
 
@@ -439,8 +445,8 @@ function createGame() {
     const delta = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, 0.1);
     previousTime = time;
     const movement = [...pressed.values()];
-    if (agentDriver) agentDriver.update(game, delta);
-    else game.update(delta, {
+    if (controlMode === 'agent') agentDriver?.update(game, delta);
+    else if (controlMode === 'user') game.update(delta, {
       move: Number(movement.includes(1)) - Number(movement.includes(-1)),
       steer: [...steering.values()].at(-1) ?? 0,
     });
