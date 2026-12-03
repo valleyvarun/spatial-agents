@@ -33,19 +33,18 @@
       <section class="panel panel-game panel-glow" id="panel-left" aria-label="Game">
         <!-- Top bar: the game range on the left, the buttons on the right. -->
         <div class="top-bar">
-          <!-- Game range: the first and the last game (by folder number) that Train model learns from and Clear game data deletes, of the games a human played, or of the games the agent played while the mode is Training and Agent is chosen; game-0 is left out unless the first number is changed to 0 (js/game-range.js). -->
-          <div class="game-range" id="game-range" role="group" aria-label="Games to train on or to clear">
-            <label class="range-box"><span class="range-label" aria-hidden="true">From game</span><input class="range-input" id="game-from" type="number" min="0" step="1" inputmode="numeric" aria-label="First game to train on or to clear" /></label>
-            <label class="range-box"><span class="range-label" aria-hidden="true">To game</span><input class="range-input" id="game-to" type="number" min="0" step="1" inputmode="numeric" aria-label="Last game to train on or to clear" /></label>
+          <!-- First and last game included when training the model. -->
+          <div class="game-range" id="game-range" role="group" aria-label="Games to train on">
+            <label class="range-box"><span class="range-label" aria-hidden="true">From game</span><input class="range-input" id="game-from" type="number" min="0" step="1" inputmode="numeric" aria-label="First game to train on" /></label>
+            <label class="range-box"><span class="range-label" aria-hidden="true">To game</span><input class="range-input" id="game-to" type="number" min="0" step="1" inputmode="numeric" aria-label="Last game to train on" /></label>
             <!-- Train after every game (Training mode with Agent chosen only): when ticked, the network is trained after each game the agent plays, before its next game starts (js/agent-training.js). -->
             <label class="range-box range-check" id="train-each-box" hidden><input class="check-input" id="train-each" type="checkbox" /><span class="range-label">Train after every game</span></label>
           </div>
-          <!-- Buttons: Pause / Resume and Stop for the agent's training run (Training mode with Agent chosen only; js/agent-training.js), then Clear game data, which deletes the recorded games in the range (game-0, if it is in the range, keeps its emptied folders). -->
+          <!-- Pause, resume or stop the current agent training run. -->
           <div class="frame-actions">
             <button class="run-button" id="retry-sync" type="button" hidden>Retry sync</button>
             <button class="run-button" id="run-pause" type="button" title="Hold the agent's games, or carry on with them" hidden disabled>Pause</button>
             <button class="run-button" id="run-stop" type="button" title="End the agent's games; a game that is running is given up" hidden disabled>Stop</button>
-            <button class="reset-button" id="reset-button" type="button" title="Delete the recorded games from the first to the last number at the top left">Clear game data</button>
           </div>
         </div>
         <div class="cloud-notice" id="cloud-notice" role="status" hidden></div>
@@ -106,7 +105,11 @@
                   <!-- Play button, and next to it (Training mode with Agent chosen only) the number of games the agent plays in a row on its own when the button is pressed (js/agent-training.js). -->
                   <div class="overlay-actions">
                     <button class="primary-button" id="play-button" type="button" disabled><span id="play-label">Waking the city…</span><span aria-hidden="true">↗</span></button>
-                    <label class="games-box" id="agent-games-box" hidden><span class="games-label" aria-hidden="true">Games</span><input class="games-input" id="agent-games" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Number of games the agent plays on its own" /></label>
+                    <div class="games-box" id="agent-games-box" hidden>
+                      <label class="games-label" for="agent-games">Games</label>
+                      <input class="games-input" id="agent-games" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Number of games the agent plays on its own" />
+                      <output id="agent-games-progress" aria-label="Games completed in this training session" hidden></output>
+                    </div>
                   </div>
                 </section>
               </div>

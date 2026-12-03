@@ -1,4 +1,4 @@
-// Game range: two number boxes at the top left of the left frame, the first and the last game (by folder number) that Train model learns from and Clear game data deletes; they are about the games the agent played while the mode is Training and Agent is chosen, and about the games a human played otherwise.
+// The first and last game to train on, for the selected player.
 import { FIRST_GAME, askServer } from './training-capture.js';
 import { hosted, newestGame, user, notifyCloud } from './cloud-store.js';
 

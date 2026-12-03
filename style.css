@@ -163,7 +163,7 @@ body {
   gap: 5px 8px;
 }
 
-/* Game range: two small number boxes in the look of the Clear game data button, each with a faint label in front of its number; in Training mode with Agent chosen the "Train after every game" tick box follows them. */
+/* The range boxes and optional Train after every game checkbox. */
 .game-range {
   display: flex;
   flex-wrap: wrap;
@@ -256,7 +256,7 @@ body {
   color: #fff;
 }
 
-/* Buttons at the top right of the left frame: Pause / Resume and Stop for the agent's training run (only shown in Training mode with Agent chosen), then Clear game data. */
+/* Buttons at the top right of the left frame. */
 .frame-actions {
   flex: none;
   display: flex;
@@ -264,10 +264,8 @@ body {
   margin-left: auto;
 }
 
-/* Clear game data clears the recorded games in the range; Pause / Resume and Stop have the same look. */
-.reset-button,
 .run-button {
-  min-width: 84px;
+  min-width: 0;
   height: 32px;
   padding: 0 14px;
   border: 1px solid rgba(185, 153, 225, .28);
@@ -283,23 +281,17 @@ body {
   transition: background .2s, border-color .2s;
 }
 
-.reset-button:hover,
 .run-button:hover {
   border-color: rgba(185, 153, 225, .55);
   background: #1d1230;
 }
 
-.reset-button:focus-visible,
 .run-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 /* Pause / Resume keeps its width when its word changes, Stop is as narrow as its word; outside a run both are dimmed and do not react to the pointer. */
-.run-button {
-  min-width: 0;
-}
-
 #run-pause {
   min-width: 78px;
 }
@@ -328,7 +320,6 @@ body {
     letter-spacing: .08em;
   }
 
-  .agent-run .reset-button,
   .agent-run .run-button {
     padding: 0 9px;
     letter-spacing: .08em;
@@ -843,6 +834,9 @@ h2{font-size:clamp(24px,4.2cqw,62px);line-height:1.08;font-weight:400;letter-spa
 /* Number of games, next to the play button in Training mode with Agent chosen: a dark box as tall as the button, with a small label in front of its number. */
 .games-box{display:flex;align-items:center;gap:12px;padding:0 16px;border:1px solid #fff;background:#120b1d;color:#fff;font-family:Consolas,"Courier New",monospace;cursor:text}
 .games-box[hidden]{display:none}
+.frame-actions .games-box{min-height:32px;padding:0 8px;gap:6px;border-color:var(--line);cursor:default}
+.frame-actions:has(.games-box){max-width:100%;flex-wrap:wrap}
+#agent-games-progress{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .games-box:focus-within{border-color:var(--accent)}
 .games-label{font-size:9px;letter-spacing:.18em;text-transform:uppercase}
 .games-input{width:4ch;padding:0;border:0;outline:none;background:none;color:#fff;font:inherit;font-size:16px;text-align:right;-moz-appearance:textfield;appearance:textfield}

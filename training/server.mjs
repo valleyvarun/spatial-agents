@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promises as fs, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { scoreGame, heartbeatScores } from './scoring.mjs';
@@ -29,7 +30,7 @@ const TYPES = Object.freeze({
 const MAX_BYTES = 256 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // What the server remembers of each player's games since it started: the games claimed (so two runs never share a folder), and each claimed game's recorded keys and battery levels, one per heartbeat.
-const records = Object.freeze(Object.fromEntries(PLAYERS.map((player) => [player, { claimed: new Set(), keys: new Map(), battery: new Map() }])));
+const records = Object.freeze(Object.fromEntries(PLAYERS.map((player) => [player, { claimed: new Map(), keys: new Map(), battery: new Map() }])));
 // The keys a heartbeat can record: forward, lane right, turn right, none, turn left, lane left, back, and I (inertia) for a heartbeat without a key press.
 const KEYS = new Set(['W', 'D', '>', '0', '<', 'A', 'S', 'I']);
 const NEUTRAL_SCORE = Number(CONFIG.heartbeat_scores.neutral);
@@ -103,17 +104,31 @@ function readBody(request) {
   });
 }
 
-// Claim the player's first game, from FIRST_GAME on, whose vision folder is missing or empty, creating it if needed.
+// A claim can reuse pre-created empty folders, but never a partial or finished recording.
+async function holdsFiles(folder) {
+  let entries;
+  try {
+    entries = await fs.opendir(folder);
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+  for await (const entry of entries) {
+    if (!entry.isDirectory() || await holdsFiles(path.join(folder, entry.name))) return true;
+  }
+  return false;
+}
+
 async function claimGame(player) {
   const { claimed } = records[player];
   for (let game = FIRST_GAME; ; game += 1) {
     if (claimed.has(game)) continue;
-    const files = await fs.readdir(visionFolder(player, game)).catch(() => []);
-    if (files.length) continue;
+    if (await holdsFiles(inputsFolder(player, game)) || await holdsFiles(outputsFolder(player, game))) continue;
     await createGameFolders(player, game);
-    claimed.add(game);
+    const discardToken = randomUUID();
+    claimed.set(game, discardToken);
     console.log(`Recording the ${player}'s game-${game}`);
-    return game;
+    return { game, discardToken };
   }
 }
 
@@ -140,12 +155,6 @@ async function scoreFinishedGames() {
   }
 }
 
-// True if a folder holds at least one file, however deep.
-async function holdsFiles(folder) {
-  const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
-  return entries.some((entry) => entry.isFile());
-}
-
 // A game ended: save its result and its heartbeat scores, copy its keys into its outputs folder, then create the folders for the player's game after it.
 async function endGame(request, response, player, game) {
   if (!records[player].claimed.has(game)) return send(response, 404, 'Unknown game');
@@ -161,6 +170,8 @@ async function endGame(request, response, player, game) {
   // Whether the beacon was reached, how long the game lasted in game seconds (to two decimals), and the game's score.
   const saved = { win: result.win, duration: Math.round(result.duration * 100) / 100, score: scoreGame(result.win, result.duration) };
   await fs.writeFile(path.join(inputsFolder(player, game), 'results.json'), `${JSON.stringify(saved, null, 2)}\n`);
+  // Invalidate Stop as soon as the result is saved. Late PNG writes can still finish.
+  records[player].claimed.set(game, null);
   await writeScores(player, game, !saved.win);
   await fs.copyFile(keysFile(player, game), path.join(outputsFolder(player, game), 'keys.csv'));
   await createGameFolders(player, game + 1);
@@ -180,34 +191,17 @@ async function newestGame(player) {
   return newest;
 }
 
-// Clear game data: in the player's inputs and outputs, delete the games numbered from the first to the last given, and with them every game folder that holds no file (the folders made ready for a next game); game-0 always keeps its folders, emptied if it was among the games given.
-async function clearGames(request, response, player) {
-  let range;
-  try {
-    range = JSON.parse((await readBody(request)).toString('utf8'));
-  } catch {
-    return send(response, 400, 'Expected a JSON range');
-  }
-  const { from, to } = range ?? {};
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from) return send(response, 400, 'Expected { from, to }: two game numbers, the first not above the second');
-  const cleared = (game) => game >= from && game <= to;
+// Stop can discard only the unfinished capture identified by its original claim.
+async function discardGame(request, response, player, game) {
   const { claimed, keys, battery } = records[player];
-  for (const folder of [inputsOf(player), outputsOf(player)]) {
-    for (const entry of await fs.readdir(folder, { withFileTypes: true }).catch(() => [])) {
-      const game = entry.isDirectory() && entry.name.match(/^game-(\d+)$/);
-      if (!game) continue;
-      // An empty folder goes too, unless a game that has just started is about to save into it.
-      const empty = !claimed.has(Number(game[1])) && !(await holdsFiles(path.join(folder, entry.name)));
-      if (cleared(Number(game[1])) || empty) await fs.rm(path.join(folder, entry.name), { recursive: true, force: true });
-    }
-  }
-  await createGameFolders(player, 0);
-  // What the server remembers of the cleared games goes too, so that their numbers can be recorded into again.
-  for (const game of [...claimed].filter(cleared)) claimed.delete(game);
-  for (const recorded of [keys, battery]) {
-    for (const game of [...recorded.keys()].filter(cleared)) recorded.delete(game);
-  }
-  console.log(`Cleared the ${player}'s game-${from} to game-${to}`);
+  const token = (await readBody(request)).toString('utf8');
+  if (!token || claimed.get(game) !== token) return send(response, 409, 'No matching unfinished capture');
+  await fs.rm(inputsFolder(player, game), { recursive: true, force: true });
+  await fs.rm(outputsFolder(player, game), { recursive: true, force: true });
+  if (game === 0) await createGameFolders(player, game);
+  claimed.delete(game);
+  keys.delete(game);
+  battery.delete(game);
   return send(response, 204);
 }
 
@@ -304,7 +298,7 @@ async function serveFile(response, pathname) {
   }
 }
 
-// Route each request: start, end or clear a player's games, save a heartbeat's image, key or battery, start or follow the training, or serve a site file.
+// Route capture, training and static file requests.
 const server = http.createServer(async (request, response) => {
   try {
     if (!trusted(request)) return send(response, 403, 'Forbidden');
@@ -328,9 +322,10 @@ const server = http.createServer(async (request, response) => {
     // Everything about recorded games names the player first: /training/human/... or /training/agent/...
     const [, player, rest] = pathname.match(/^\/training\/(human|agent)\/(.+)$/) ?? [];
     if (player && request.method === 'POST' && rest === 'games') {
-      return await inOrder(async () => send(response, 201, JSON.stringify({ game: await claimGame(player) }), TYPES['.json']));
+      return await inOrder(async () => send(response, 201, JSON.stringify(await claimGame(player)), TYPES['.json']));
     }
-    if (player && request.method === 'POST' && rest === 'reset') return await inOrder(() => clearGames(request, response, player));
+    const discarded = player && rest.match(/^games\/(\d{1,6})\/discard$/);
+    if (request.method === 'POST' && discarded) return await inOrder(() => discardGame(request, response, player, Number(discarded[1])));
     // The player's newest game that has data, for the page's game range.
     if (player && request.method === 'GET' && rest === 'games') return send(response, 200, JSON.stringify({ last: await newestGame(player) }), TYPES['.json']);
     const ended = player && rest.match(/^games\/(\d{1,6})\/end$/);

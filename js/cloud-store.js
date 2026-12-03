@@ -122,7 +122,7 @@ export async function loadWeights() {
   return response.json();
 }
 
-// Web Locks also serialize flushes and clears across tabs on the same device.
+// Serialize uploads across tabs on the same device.
 let lastOperation = Promise.resolve();
 function exclusively(owner, work) {
   if (navigator.locks) return navigator.locks.request(`spatial.sync.${owner}`, work);
@@ -131,20 +131,8 @@ function exclusively(owner, work) {
   return operation;
 }
 
-async function applyChange(entry) {
+async function upload(entry) {
   const owner = ownerId(entry.owner);
-  if (entry.kind === 'delete') {
-    // Remove the listing first. A retry can finish removing files after a connection failure.
-    for (let start = 0; start < entry.rows.length; start += 50) {
-      const rows = entry.rows.slice(start, start + 50);
-      ownerId(owner);
-      dataOf(await client.from(files.recording.table).delete()
-        .eq('owner_id', owner).in('id', rows.map((row) => row.id)));
-      dataOf(await client.storage.from(files.recording.bucket).remove(rows.map((row) => pathFor('recording', row))));
-    }
-    return;
-  }
-
   const { kind, row, blob } = entry;
   const { table, bucket, type } = files[kind];
   // An immutable UUID names this exact payload. A duplicate upload means a previous attempt got this far.
@@ -161,9 +149,12 @@ async function flush(owner, focusId) {
   let count = 0;
   for (const entry of await pendingFor(owner)) {
     try {
-      await applyChange(entry);
+      // Retire clear requests queued by older versions, without touching the stored games.
+      if (entry.kind !== 'delete') {
+        await upload(entry);
+        count++;
+      }
       await editOutbox({ remove: [entry.id] });
-      count++;
     } catch (error) {
       firstError ??= error;
       if (entry.id === focusId) focusedError = error;
@@ -192,7 +183,7 @@ async function save(kind, row, blob) {
       await editOutbox({ put: entry });
     } catch {
       // A full or unavailable device store can still send a finished file immediately.
-      await applyChange(entry);
+      await upload(entry);
       return;
     }
     await flush(owner, entry.id);
@@ -208,22 +199,6 @@ export function saveWeights(weights, owner) {
   // A delayed retry of an old checkpoint must keep its original place in version history.
   const row = { owner_id: owner, id: crypto.randomUUID(), config, created_at: new Date().toISOString() };
   return save('model', row, new Blob([JSON.stringify(weights)], { type: files.model.type }));
-}
-
-export async function deleteRecordings(player, range) {
-  const owner = ownerId();
-  return exclusively(owner, async () => {
-    const rows = await listRecordings(player, range);
-    ownerId(owner);
-    const queued = (await pendingFor(owner)).filter(({ kind, row }) => kind === 'recording'
-      && row.player === player && row.game_number >= range.from && row.game_number <= range.to);
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    for (const { row } of queued) byId.set(row.id, row);
-    if (!byId.size) return;
-    const removal = { id: crypto.randomUUID(), kind: 'delete', owner, time: Date.now(), rows: [...byId.values()] };
-    await editOutbox({ put: removal, remove: queued.map((entry) => entry.id) });
-    await flush(owner, removal.id);
-  });
 }
 
 function retryInBackground() {

@@ -1,4 +1,4 @@
-// Save finished recordings, trained weights and pending removals until Supabase acknowledges them.
+// Keep finished recordings and trained weights until Supabase acknowledges the upload.
 let database;
 function openOutbox() {
   database ??= new Promise((resolve, reject) => {
@@ -22,7 +22,6 @@ export async function pendingFor(owner) {
   });
 }
 
-// Replacing queued uploads with a deletion uses one transaction, even if the browser closes.
 export async function editOutbox({ put, remove = [] }) {
   const db = await openOutbox();
   return new Promise((resolve, reject) => {

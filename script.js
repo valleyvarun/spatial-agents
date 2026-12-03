@@ -10,7 +10,7 @@ import { Agent } from './js/agent.js';
 import { Human } from './js/human.js';
 import { AgentTraining } from './js/agent-training.js';
 import { showActivity, showCircles } from './js/network-diagram.js';
-import { gameRange, rangePlayer, refreshGames } from './js/game-range.js';
+import { refreshGames } from './js/game-range.js';
 import { hosted, user, ensureTrainingUser, notifyCloud } from './js/cloud-store.js';
 
 // Shorthand for querySelector, plus the main game canvas.
@@ -140,27 +140,6 @@ function createGame() {
   const run = new AgentTraining({ play: startGame, pause, stop: abandon, state: () => game.state });
   // True while a game is running that the human plays; the movement keys and touch buttons only work then.
   const humanPlaying = () => game.state === 'playing' && !agent.playing;
-
-  // Clear game data button: looks up the last recorded game once more (for a range that follows it), clears the recorded games in the range at the top left, then shows for a moment whether it worked and puts the range back to its defaults.
-  const resetButton = $('#reset-button');
-  resetButton.addEventListener('click', () => {
-    resetButton.blur();
-    if (hosted && !user()) {
-      notifyCloud('There are no recordings in this browser session to clear.');
-      return;
-    }
-    refreshGames()
-      .then(() => capture.resetTraining(rangePlayer(), gameRange()))
-      .then(() => 'Done', (error) => {
-        if (hosted) notifyCloud(`Could not clear games: ${error.message}`);
-        return 'Failed';
-      })
-      .then((label) => {
-        resetButton.textContent = label;
-        if (label === 'Done') refreshGames({ defaults: true });
-        setTimeout(() => { resetButton.textContent = 'Clear game data'; }, 1500);
-      });
-  });
 
   // End-screen results: fill in what a finished game's results.json holds (win, duration in seconds, score out of 100) and show them.
   let resultStamp = 0;

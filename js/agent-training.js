@@ -7,6 +7,8 @@ import { hosted } from './cloud-store.js';
 const frame = document.getElementById('panel-left');
 const gamesBox = document.getElementById('agent-games-box');
 const gamesInput = document.getElementById('agent-games');
+const gamesProgress = document.getElementById('agent-games-progress');
+const setupActions = gamesBox.parentElement;
 const eachBox = document.getElementById('train-each-box');
 const eachInput = document.getElementById('train-each');
 const pauseButton = document.getElementById('run-pause');
@@ -23,9 +25,10 @@ export class AgentTraining {
   // `game` is what a run needs from the game: play() starts the next game, pause() holds or resumes the running one, stop() gives up the running one, and state() tells the game's state.
   constructor(game) {
     this.game = game;
-    // Whether a run is on, how many of its games are still to be finished, and whether it is held between two games.
+    // The requested total is fixed when a run starts. Only a finished game advances the counter.
     this.running = false;
-    this.left = 0;
+    this.total = 0;
+    this.completed = 0;
     this.held = false;
     // How many games have started and how many times Stop was pressed: a step that waited (for a save, a training or a hold) does nothing more if either changed meanwhile.
     this.games = 0;
@@ -50,9 +53,10 @@ export class AgentTraining {
     this.games += 1;
     this.held = false;
     if (!recorded) this.running = false;
-    else if (!this.running) {
+    else if (!this.running || this.completed === this.total) {
       this.running = true;
-      this.left = gamesAsked();
+      this.total = gamesAsked();
+      this.completed = 0;
     }
     this.sync();
   }
@@ -60,7 +64,8 @@ export class AgentTraining {
   // A game is over; `saved` is the promise of its saved result. In a run, once the result is saved (and the network trained, if the box is ticked) the next game starts, until the run has played its number of games.
   async ended(saved) {
     if (!this.running) return;
-    this.left -= 1;
+    this.completed += 1;
+    this.sync();
     // This step goes on only while no other game has started, Stop was not pressed and the run is still on.
     const { games, stops } = this;
     const current = () => games === this.games && stops === this.stops && this.running;
@@ -76,7 +81,7 @@ export class AgentTraining {
     while (current() && this.held) await new Promise((resolve) => { this.release = resolve; });
     if (!current()) return;
     // The run is over when its games are played, or when Training with Agent is no longer what is chosen.
-    if (this.left <= 0 || rangePlayer() !== 'agent') {
+    if (this.completed >= this.total || rangePlayer() !== 'agent') {
       this.running = false;
       this.sync();
       return;
@@ -98,7 +103,6 @@ export class AgentTraining {
   stop() {
     this.stops += 1;
     this.running = false;
-    this.left = 0;
     this.held = false;
     this.release?.();
     if (['playing', 'paused'].includes(this.game.state())) this.game.stop();
@@ -109,7 +113,14 @@ export class AgentTraining {
   sync() {
     const chosen = rangePlayer() === 'agent';
     frame.classList.toggle('agent-run', chosen || this.running);
-    gamesBox.hidden = !chosen;
+    // The overlay disappears during play. Move the same Games box beside Pause
+    // for the duration of the session, then return the editable input to Play.
+    if (this.running && gamesBox.parentElement === setupActions) pauseButton.before(gamesBox);
+    if (!this.running && gamesBox.parentElement !== setupActions) setupActions.append(gamesBox);
+    gamesBox.hidden = !(chosen || this.running);
+    gamesInput.hidden = this.running;
+    gamesProgress.hidden = !this.running;
+    if (this.running) gamesProgress.value = `${this.completed}/${this.total}`;
     eachBox.hidden = !chosen;
     pauseButton.hidden = !(chosen || this.running);
     stopButton.hidden = pauseButton.hidden;

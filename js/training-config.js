@@ -15,7 +15,7 @@ export const KEY_MEMORY = Object.freeze({
 });
 const wholeNumbers = [VISION.width, VISION.height, ...Object.values(SHORT_TERM), KEY_MEMORY.images, KEY_MEMORY.width, KEY_MEMORY.height, KEY_MEMORY.beacon.rows, KEY_MEMORY.beacon.pixels];
 if (!wholeNumbers.every((value) => Number.isInteger(value) && value > 0) || !(KEY_MEMORY.beacon.brightness > 0)) throw new Error('config.json needs whole numbers for the "vision" size, for the sizes and numbers of images of "short_term_memory" and "key_memory", and for the beacon\'s "rows" and "pixels", and a beacon "brightness"');
-// The first game that is recorded into, trained on and cleared unless the page's first number box says otherwise, set once in config.json: game-0 is left out by default.
+// Default first game to record and train on.
 export const FIRST_GAME = Number(config.first_game);
 if (!(Number.isInteger(FIRST_GAME) && FIRST_GAME >= 0)) throw new Error('config.json needs a "first_game": a whole number of 0 or more');
 // Training shares, set once in config.json: what percent of each key's recorded heartbeats (and of those without a key press, I) the training learns from; the sliders under the controls bar start at these.

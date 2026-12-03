@@ -1,5 +1,5 @@
 import { config, FIRST_GAME } from './training-config.js';
-import { user, newestGame, saveRecording, deleteRecordings } from './cloud-store.js';
+import { user, newestGame, saveRecording } from './cloud-store.js';
 import { heartbeatScores, scoreGame } from '../training/scoring.mjs';
 
 // Assign the display number while publishing. Separate tabs share the lock;
@@ -85,14 +85,4 @@ export class BrowserRecording {
       return saved;
     });
   }
-}
-
-export function clearRecordings(player, range, active) {
-  const ownerId = user()?.id;
-  if (!ownerId) return Promise.resolve();
-  return changeGames(ownerId, player, async () => {
-    const number = active?.ownerId === ownerId && active.player === player ? await nextNumber(player) : null;
-    await deleteRecordings(player, range);
-    if (number !== null && number >= range.from && number <= range.to) active.discard();
-  });
 }

@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { HEARTBEAT, VISION } from './training-config.js';
 import { hosted, user, notifyCloud } from './cloud-store.js';
-import { BrowserRecording, clearRecordings } from './cloud-recordings.js';
+import { BrowserRecording } from './cloud-recordings.js';
 export { HEARTBEAT, VISION, FIRST_GAME, KEY_MEMORY, SHORT_TERM, TRAINING_SHARES } from './training-config.js';
 
 // Live Server and the local site send captures to the existing Node/Python service.
@@ -100,7 +100,7 @@ export class TrainingCapture {
     if (!this.folder || this.failed) return Promise.resolve(null);
     const { resets, player, beat, pending } = this;
     const saved = this.folder
-      .then(async (game) => {
+      .then(async ({ game }) => {
         if (resets !== this.resets) return null;
         // The agent's last move has no heartbeat after it: it is saved as one more key before the result.
         if (pending) {
@@ -129,35 +129,19 @@ export class TrainingCapture {
   dropRun() {
     const { folder, player } = this;
     this.recording = false;
+    this.saving = false;
     if (hosted) {
       this.browserRun?.discard();
       this.browserRun = null;
-      this.saving = false;
       return Promise.resolve();
     }
     if (!folder) return Promise.resolve();
-    return folder.then((game) => this.resetTraining(player, { from: game, to: game })).catch(() => {});
-  }
-
-  // Clear game data button: delete the player's recorded games in the given range ({ from, to }, both game numbers); game-0 keeps its emptied folders.
-  resetTraining(player, range) {
-    if (hosted) return clearRecordings(player, range, this.browserRun);
-    const claiming = this.folder ?? Promise.resolve(null);
-    return claiming
-      .catch(() => null)
-      .then((game) => {
-        // A run that is being saved into one of the cleared games is no longer saved (its heartbeats carry on unsaved); any other run carries on.
-        if (game !== null && player === this.player && game >= range.from && game <= range.to) {
-          this.resets += 1;
-          this.folder = null;
-          this.saving = false;
-        }
-        return capture(`/training/${player}/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(range) });
-      })
-      .then((response) => {
-        if (!response.ok) throw new Error(`Reset failed (${response.status})`);
-        this.failed = false;
-      });
+    this.resets += 1;
+    this.folder = null;
+    return folder.then(async ({ game, discardToken }) => {
+      const response = await capture(`/training/${player}/games/${game}/discard`, { method: 'POST', body: discardToken });
+      if (!response.ok) throw new Error(`Stopping the recording failed (${response.status})`);
+    }).catch((error) => console.warn('Unable to discard the unfinished local recording.', error));
   }
 
   // Draw once ahead of time so the first capture of a game does not stutter.
@@ -289,7 +273,7 @@ export class TrainingCapture {
   // Send one piece of a run's data into its game folder, unless a reset has discarded that run meanwhile.
   _put(run, pathFor, options) {
     run.folder
-      .then((game) => (run.resets === this.resets ? capture(pathFor(game), { method: 'PUT', ...options }) : null))
+      .then(({ game }) => (run.resets === this.resets ? capture(pathFor(game), { method: 'PUT', ...options }) : null))
       .then((response) => { if (response && !response.ok) throw new Error(`Saving failed (${response.status})`); })
       .catch((error) => { if (run.resets === this.resets) this._fail(error); });
   }
@@ -300,8 +284,7 @@ export class TrainingCapture {
       .then((response) => {
         if (!response.ok) throw new Error(`No capture server (${response.status})`);
         return response.json();
-      })
-      .then(({ game }) => game);
+      });
   }
 
   // Saving needs the capture server to be running; stop trying and say why, once.
