@@ -1,72 +1,148 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Page metadata, icon, styles, game script and site interactions. -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#08050d" />
     <meta name="description" content="A small, pixelated city. One fading light. Find the beacon before your power runs out." />
-    <title>Afterlight — a little game of finding your way</title>
+    <title>Afterlight - Spatial Agents</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23a78bda' d='M16 2 29 29 16 22 3 29Z'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="script.js"></script>
+    <script type="module" src="js/site.js"></script>
+    <script type="module" src="js/network-diagram.js"></script>
+    <script type="module" src="js/train-model.js"></script>
+    <!-- Draw & Clear tools: hidden for now. Their code stays in the draw-tools folder; uncomment the two lines below to bring them back.
+    <link rel="stylesheet" href="draw-tools/draw-tools.css" />
+    <script type="module" src="draw-tools/draw-tools.js"></script>
+    -->
   </head>
   <body data-state="loading">
-    <main id="game" aria-label="Afterlight game">
-      <canvas id="scene" tabindex="0" aria-label="Pixelated 3D city viewed just behind your cursor. W and S move forward and backward. A and D steer left and right: change lanes along a road and turn at intersections. Reach the beacon before the battery runs out.">
-        This game needs a browser with canvas and WebGL 2 support.
-      </canvas>
-      <div class="vignette" aria-hidden="true"></div>
-      <div class="victory-flare" aria-hidden="true"></div>
-      <header class="hud header">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">↟</span><div><h1>AFTERLIGHT</h1><p id="city-label">FOUR CITIES IN THE DARK</p></div></div>
-        <div class="power" id="power">
-          <div class="power-label"><span>POWER REMAINING</span><span><b id="power-value">100</b><small>%</small></span></div>
-          <div id="power-meter" class="power-meter" role="progressbar" aria-label="Battery charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-          <div class="power-meta"><span id="power-status">LIGHT STABLE</span><span id="time-left">00:50</span></div>
-          <p id="charge-notice" class="charge-notice" hidden></p>
+    <!-- Site header: credits on the left and right, title in the center. -->
+    <header class="site-header panel-glow">
+      <div class="header-side header-left"><span class="header-primary">Spatial AI</span><span class="header-secondary">GSAPP</span></div>
+      <h1>Afterlight - Spatial Agents</h1>
+      <div class="header-side header-right"><span class="header-primary">Varun SA</span><span class="header-secondary">MS CDP</span></div>
+    </header>
+    <!-- Site body: two side-by-side frames; the game lives in the left one. -->
+    <div class="site-body">
+    <!-- Two equal frames. -->
+    <div class="panel-layout">
+      <section class="panel panel-game panel-glow" id="panel-left" aria-label="Game">
+        <!-- Top bar: the game range on the left, the buttons on the right. -->
+        <div class="top-bar">
+          <!-- Game range: the first and the last game (by folder number) that Train model learns from and Clear game data deletes, of the games a human played, or of the games the agent played while the mode is Training and Agent is chosen; game-0 is left out unless the first number is changed to 0 (js/game-range.js). -->
+          <div class="game-range" id="game-range" role="group" aria-label="Games to train on or to clear">
+            <label class="range-box"><span class="range-label" aria-hidden="true">From game</span><input class="range-input" id="game-from" type="number" min="0" step="1" inputmode="numeric" aria-label="First game to train on or to clear" /></label>
+            <label class="range-box"><span class="range-label" aria-hidden="true">To game</span><input class="range-input" id="game-to" type="number" min="0" step="1" inputmode="numeric" aria-label="Last game to train on or to clear" /></label>
+            <!-- Train after every game (Training mode with Agent chosen only): when ticked, the network is trained after each game the agent plays, before its next game starts (js/agent-training.js). -->
+            <label class="range-box range-check" id="train-each-box" hidden><input class="check-input" id="train-each" type="checkbox" /><span class="range-label">Train after every game</span></label>
+          </div>
+          <!-- Buttons: Pause / Resume and Stop for the agent's training run (Training mode with Agent chosen only; js/agent-training.js), then Clear game data, which deletes the recorded games in the range (game-0, if it is in the range, keeps its emptied folders). -->
+          <div class="frame-actions">
+            <button class="run-button" id="run-pause" type="button" title="Hold the agent's games, or carry on with them" hidden disabled>Pause</button>
+            <button class="run-button" id="run-stop" type="button" title="End the agent's games; a game that is running is given up" hidden disabled>Stop</button>
+            <button class="reset-button" id="reset-button" type="button" title="Delete the recorded games from the first to the last number at the top left">Clear game data</button>
+          </div>
         </div>
-      </header>
-      <div class="beacon-bearing hud" id="beacon-bearing" aria-label="Beacon direction">
-        <span class="bearing-arrow" id="bearing-arrow" aria-hidden="true">↑</span><span>BEACON <b id="beacon-distance">94</b><small>m</small></span>
-      </div>
-      <div class="overlay" id="overlay">
-        <section class="intro-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-description">
-          <div class="intro-content">
-          <div class="eyebrow" id="overlay-eyebrow"><span></span> A SMALL JOURNEY THROUGH THE DARK</div>
-          <h2 id="overlay-title">Every light<br />has a little time.</h2>
-          <p id="overlay-description">Find the beacon before your power runs out. Pass through small glowing cylinders to recharge. Each monster hit takes away 30% of your battery.</p>
-          <div class="intro-details" id="intro-details"><span><i class="tiny-arrow" aria-hidden="true"></i>You are the cursor</span><span><i class="tiny-cylinder" aria-hidden="true"></i>Small lights: +25% power</span></div>
-          <fieldset class="mode-picker" id="mode-picker">
-            <legend>Next run</legend>
-            <label><input type="radio" name="control-mode" value="user" checked /> User mode</label>
-            <label><input type="radio" name="control-mode" value="agent" /> Agent mode</label>
-            <p id="mode-description">You steer the cursor with WASD.</p>
-          </fieldset>
-          <section class="route-replay" id="route-replay" aria-labelledby="replay-title" hidden>
-            <div class="replay-heading"><h3 id="replay-title">Your journey</h3><span>ROUTE REPLAY</span></div>
-            <canvas id="replay-canvas" role="img" aria-label="Angled overhead replay of your route"></canvas>
-            <div class="replay-controls">
-              <button id="replay-toggle" type="button">Pause</button>
-              <button id="replay-rewind" type="button" aria-label="Restart route replay">Restart</button>
-              <button id="replay-speed" type="button" aria-label="Change replay speed">4×</button>
-              <output id="replay-clock" aria-label="Replay time">0:00 / 0:00</output>
-              <input id="replay-scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Replay position" />
+        <!-- Training bar on top, the game stage (always 16:9) in the middle, and the controls bar underneath. -->
+        <div class="game-column">
+          <!-- Training bar: the Train model button, and the bar that shows the training progress (js/train-model.js). -->
+          <div class="training-bar">
+            <button class="control control-button" id="train-button" type="button" title="Train the neural network on the recorded games">Train model</button>
+            <div class="training-progress" id="training-progress" role="progressbar" aria-label="Training progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span class="training-fill" id="training-fill"></span>
+              <span class="training-label" id="training-label">0%</span>
             </div>
-          </section>
           </div>
-          <div class="overlay-actions">
-            <button class="primary-button" id="play-button" type="button" disabled><span id="play-label">Waking the city…</span><span aria-hidden="true">↗</span></button>
-            <p class="intro-note" id="overlay-note">W/S move &nbsp; · &nbsp; A/D change lanes and turn</p>
+          <div class="game-frame">
+            <main id="game" aria-label="Afterlight game">
+              <!-- 3D game view. -->
+              <canvas id="scene" tabindex="0" aria-label="Pixelated 3D city viewed just behind your cursor. W and S move forward and backward. A and D change lanes. Left and right arrows turn anywhere on the road. Reach the beacon before the battery runs out.">
+                This game needs a browser with canvas and WebGL 2 support.
+              </canvas>
+              <!-- Edge darkening and victory flash layers. -->
+              <div class="vignette" aria-hidden="true"></div>
+              <div class="victory-flare" aria-hidden="true"></div>
+              <!-- Top HUD: logo and battery meter. -->
+              <header class="hud header">
+                <div class="brand"><span class="brand-mark" aria-hidden="true">↟</span><span class="brand-title">AFTERLIGHT</span></div>
+                <div class="power" id="power">
+                  <div class="power-label"><span>BATTERY</span><span><b id="power-value">100</b><small>%</small></span></div>
+                  <div id="power-meter" class="power-meter" role="progressbar" aria-label="Battery charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+                    <p id="charge-notice" class="charge-notice" hidden></p>
+                </div>
+              </header>
+              <!-- Start, pause and end-of-run overlay. -->
+              <div class="overlay" id="overlay">
+                <section class="intro-card" role="dialog" aria-labelledby="overlay-title" aria-describedby="overlay-description">
+                  <div class="intro-content">
+                  <h2 id="overlay-title">Every light<br />has a little time.</h2>
+                  <p id="overlay-description">Find the light before darkness consumes you. Pass through small glowing cylinders to recharge. Each monster hit takes away a part of your battery life.</p>
+                  <div class="intro-details" id="intro-details"><span><i class="tiny-arrow" aria-hidden="true"></i>Agent</span><span><i class="tiny-cylinder" aria-hidden="true"></i>+25% battery</span><span><i class="tiny-cylinder tiny-cylinder-dark" aria-hidden="true"></i>-30% battery</span></div>
+                  <!-- End-of-run results: what the finished game's results.json holds (hidden when the game was not recorded). -->
+                  <dl class="run-results" id="run-results" hidden>
+                    <div><dt>Win</dt><dd id="result-win"></dd></div>
+                    <div><dt>Duration</dt><dd><span id="result-duration"></span><small>s</small></dd></div>
+                    <div><dt>Score</dt><dd><span id="result-score"></span><small>/100</small></dd></div>
+                  </dl>
+                  <!-- End-of-run route replay with playback controls. -->
+                  <section class="route-replay" id="route-replay" aria-labelledby="replay-title" hidden>
+                    <div class="replay-heading"><h3 id="replay-title">Your journey</h3><span>ROUTE REPLAY</span></div>
+                    <canvas id="replay-canvas" role="img" aria-label="Angled overhead replay of your route"></canvas>
+                    <div class="replay-controls">
+                      <button id="replay-toggle" type="button">Pause</button>
+                      <button id="replay-rewind" type="button" aria-label="Restart route replay">Restart</button>
+                      <button id="replay-speed" type="button" aria-label="Change replay speed">4×</button>
+                      <output id="replay-clock" aria-label="Replay time">0:00 / 0:00</output>
+                      <input id="replay-scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Replay position" />
+                    </div>
+                  </section>
+                  </div>
+                  <!-- Play button, and next to it (Training mode with Agent chosen only) the number of games the agent plays in a row on its own when the button is pressed (js/agent-training.js). -->
+                  <div class="overlay-actions">
+                    <button class="primary-button" id="play-button" type="button" disabled><span id="play-label">Waking the city…</span><span aria-hidden="true">↗</span></button>
+                    <label class="games-box" id="agent-games-box" hidden><span class="games-label" aria-hidden="true">Games</span><input class="games-input" id="agent-games" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Number of games the agent plays on its own" /></label>
+                  </div>
+                </section>
+              </div>
+              <!-- On-screen touch controls. -->
+              <div class="touch-controls" aria-label="Movement controls"><button data-move="1" aria-label="Move forward">↑</button><button data-turn="-1" aria-label="Turn left">↰</button><button data-turn="1" aria-label="Turn right">↱</button><button data-lane="-1" aria-label="Change to the lane on the left">⇠</button><button data-move="-1" aria-label="Move backward">↓</button><button data-lane="1" aria-label="Change to the lane on the right">⇢</button></div>
+              <!-- Screen-reader announcements and the no-JavaScript fallback. -->
+              <div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
+              <noscript><div class="no-script">Please enable JavaScript to play Afterlight.</div></noscript>
+            </main>
           </div>
-        </section>
-      </div>
-      <footer class="hud footer">
-        <div class="objective"><span class="status-dot" aria-hidden="true"></span><div><span class="label">YOUR OBJECTIVE</span><p id="objective-text">Reach the light. Before yours goes out.</p></div></div>
-        <div class="controls"><div class="key-cluster" aria-hidden="true"><kbd>W</kbd><div><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div></div><span>W/S MOVE · A/D STEER<br /><small>CHANGE LANES · TURN AT CROSSINGS</small></span><span class="controls-divider"></span><button id="pause-button" class="text-button" type="button" disabled><kbd>ESC</kbd> PAUSE</button><button id="restart-button" class="text-button" type="button" title="Restart (R)" disabled><span class="restart-icon" aria-hidden="true">↻</span><span class="restart-text">RESTART</span></button></div>
-      </footer>
-      <div class="touch-controls" aria-label="Movement controls"><button data-move="1" aria-label="Move forward">↑</button><button data-steer="-1" aria-label="Steer left: change lane or turn at a crossing">←</button><button data-move="-1" aria-label="Move backward">↓</button><button data-steer="1" aria-label="Steer right: change lane or turn at a crossing">→</button></div>
-      <div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
-      <noscript><div class="no-script">Please enable JavaScript to play Afterlight.</div></noscript>
-    </main>
+          <!-- Controls bar: mode dropdown, then the Human / Agent toggle (who plays a game is read when it starts). -->
+          <div class="panel-controls">
+            <!-- Mode dropdown: a site-styled list (js/site.js); the hidden select keeps the chosen value. -->
+            <div class="control control-select" id="mode-dropdown">
+              <span class="control-label" id="mode-label" aria-hidden="true">Mode</span>
+              <button class="dropdown-toggle" id="mode-toggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="mode-list" aria-label="Mode: Training"><span class="dropdown-value" id="mode-value">Training</span><svg class="dropdown-chevron" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1 5 5 9 1"/></svg></button>
+              <ul class="dropdown-list" id="mode-list" role="listbox" aria-label="Mode" tabindex="-1" hidden>
+                <li class="dropdown-option" id="mode-option-training" role="option" data-value="training" aria-selected="true">Training</li>
+                <li class="dropdown-option" id="mode-option-gameplay" role="option" data-value="gameplay" aria-selected="false">Gameplay</li>
+              </ul>
+              <select id="mode-select" tabindex="-1" aria-hidden="true" hidden>
+                <option value="training" selected>Training</option>
+                <option value="gameplay">Gameplay</option>
+              </select>
+            </div>
+            <!-- Human / Agent toggle with white icons; in Training mode the agent's games are recorded like a human's, and it can play several in a row (js/agent-training.js). -->
+            <button class="control control-button" id="human-button" type="button" data-player="human" aria-pressed="true"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7.5M6.5 10.5h11M12 14.5 8 21.5M12 14.5l4 7"/></svg>Human</button>
+            <button class="control control-button" id="agent-button" type="button" data-player="agent" aria-pressed="false"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V5"/><circle cx="12" cy="3.6" r="1.4"/><circle class="icon-fill" cx="9.5" cy="12.5" r="1.3"/><circle class="icon-fill" cx="14.5" cy="12.5" r="1.3"/><path d="M9.5 16h5M3 12v3.5M21 12v3.5"/></svg>Agent</button>
+            <!-- Training shares (Training mode only): one slider per key and one for I (inertia), each setting what percent of that key's recorded heartbeats the training learns from (built by js/training-shares.js). -->
+            <div class="training-shares" id="training-shares" role="group" aria-label="Share of each key's heartbeats used in the training"></div>
+          </div>
+        </div>
+      </section>
+      <section class="panel panel-glow" id="panel-right" aria-label="Network diagram">
+        <!-- Neural-network diagram: a still drawing until a game is played; in a game the agent plays it shows the network's values on every heartbeat, in a game a human plays in training mode its input and output circles show what the network would have been given and the key pressed (js/network-diagram.js); the live connection lines have their own canvas underneath. -->
+        <canvas class="network-lines" id="network-lines" aria-hidden="true"></canvas>
+        <canvas class="network-diagram" id="network-diagram" role="img" aria-label="Neural network diagram: vision, short-term memory, key memory, movement memory, battery and time inputs, four hidden layers of 64 nodes, and 8 action outputs"></canvas>
+      </section>
+    </div>
+    </div>
   </body>
 </html>

@@ -1,0 +1,10 @@
+{
+  "heartbeat": 0.1,
+  "vision": { "width": 128, "height": 72 },
+  "short_term_memory": { "images": 5, "width": 32, "height": 18 },
+  "key_memory": { "images": 3, "width": 32, "height": 18, "beacon": { "rows": 24, "brightness": 97, "pixels": 4 } },
+  "first_game": 1,
+  "heartbeat_scores": { "neutral": 10 },
+  "agent_training": { "good_score": 50, "passes": 100, "with_human_games": true, "heartbeats_before": 10, "heartbeats_after": 10 },
+  "training_shares": { "W": 100, "D": 100, ">": 100, "0": 100, "<": 100, "A": 100, "S": 100, "I": 100 }
+}

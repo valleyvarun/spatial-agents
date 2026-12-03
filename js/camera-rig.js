@@ -1,5 +1,7 @@
-import * as THREE from './vendor/three.module.js';
+// Chase camera that follows behind the player and avoids clipping into buildings.
+import * as THREE from '../vendor/three.module.js';
 
+// Camera distance, height, look-ahead and collision margin.
 export const CHASE_CAMERA = Object.freeze({
   distance: 4.2,
   height: 2.2,
@@ -7,20 +9,24 @@ export const CHASE_CAMERA = Object.freeze({
   lookHeight: 1,
   cursorHeight: 0.4,
   clearance: 0.25,
-  worldLimit: 53.7,
+  edgeMargin: 0.7,
 });
 
-// Facing is clockwise from north, matching the game simulation. The renderer
-// supplies its smoothed cursor heading so both cursor and camera turn together.
+// Third-person camera rig; facing is clockwise from north, like the simulation.
 export class ChaseCamera {
-  constructor(buildings = []) {
-    this.bounds = buildings.flatMap(({ x, z, size, height, width = size, depth = size, baseHeight = height }) => {
-      const bounds = (w, d, bottom, top) => new THREE.Box3(
-        new THREE.Vector3(x - w / 2 - CHASE_CAMERA.clearance, bottom, z - d / 2 - CHASE_CAMERA.clearance),
-        new THREE.Vector3(x + w / 2 + CHASE_CAMERA.clearance, top + CHASE_CAMERA.clearance, z + d / 2 + CHASE_CAMERA.clearance),
-      );
-      return [bounds(size, size, 0, baseHeight), ...(height > baseHeight ? [bounds(width, depth, baseHeight, height)] : [])];
-    });
+  constructor(masses = [], cityBounds = { minX: -53, maxX: 53, minZ: -53, maxZ: 53 }) {
+    // Padded boxes for every building mass low enough to block the camera boom.
+    const pad = CHASE_CAMERA.clearance;
+    this.bounds = masses.filter((mass) => mass.bottom <= CHASE_CAMERA.height + pad).map((mass) => new THREE.Box3(
+      new THREE.Vector3(mass.x - mass.width / 2 - pad, mass.bottom, mass.z - mass.depth / 2 - pad),
+      new THREE.Vector3(mass.x + mass.width / 2 + pad, mass.top + pad, mass.z + mass.depth / 2 + pad),
+    ));
+    // The camera may not pass the low wall just outside the outermost roads.
+    this.limits = {
+      x: [cityBounds.minX - CHASE_CAMERA.edgeMargin, cityBounds.maxX + CHASE_CAMERA.edgeMargin],
+      z: [cityBounds.minZ - CHASE_CAMERA.edgeMargin, cityBounds.maxZ + CHASE_CAMERA.edgeMargin],
+    };
+    // Reusable vectors so nothing is allocated per frame.
     this.forward = new THREE.Vector3();
     this.behind = new THREE.Vector3();
     this.origin = new THREE.Vector3();
@@ -29,6 +35,7 @@ export class ChaseCamera {
     this.ray = new THREE.Ray();
   }
 
+  // Place the camera behind the player each frame, shortening the boom on collisions.
   update(camera, player, facingHeading = player.heading) {
     this.forward.set(Math.sin(facingHeading), 0, -Math.cos(facingHeading));
     this.behind.copy(this.forward).negate();
@@ -36,14 +43,14 @@ export class ChaseCamera {
     this.ray.set(this.origin, this.behind);
     let distance = CHASE_CAMERA.distance;
 
-    // Shorten the boom at the city's outer edge rather than moving it sideways.
-    // This preserves the cursor's facing direction in the view.
+    // Shorten the boom at the city edge instead of sliding the camera sideways.
     for (const axis of ['x', 'z']) {
       const component = this.behind[axis];
       if (Math.abs(component) < 1e-8) continue;
-      const boundary = Math.sign(component) * CHASE_CAMERA.worldLimit;
+      const boundary = component > 0 ? this.limits[axis][1] : this.limits[axis][0];
       distance = Math.min(distance, Math.max(0, (boundary - this.origin[axis]) / component));
     }
+    // Shorten the boom if a building is between the player and the camera.
     for (const bounds of this.bounds) {
       if (bounds.containsPoint(this.origin)) {
         distance = 0;
@@ -56,6 +63,7 @@ export class ChaseCamera {
     // A shortened boom also lowers the viewpoint to keep the cursor visible.
     camera.position.y = CHASE_CAMERA.cursorHeight
       + (CHASE_CAMERA.height - CHASE_CAMERA.cursorHeight) * distance / CHASE_CAMERA.distance;
+    // Aim ahead of the player at a low height.
     this.target.set(
       player.x + this.forward.x * CHASE_CAMERA.lookAhead,
       Math.min(CHASE_CAMERA.lookHeight, camera.position.y - 0.2),

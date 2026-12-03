@@ -1,0 +1,82 @@
+/* Draw & Clear tools. Self-contained: delete the draw-tools folder and its two lines in index.html to remove it. */
+
+/* Lets the tools sit inside the header without taking part in its layout. */
+.site-header {
+  position: relative;
+}
+
+/* Tool buttons: plain header-style text, floating in the empty space left of the title. */
+.draw-tools {
+  position: absolute;
+  z-index: 60;
+  top: 50%;
+  left: 22%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 18px;
+}
+
+.draw-tool {
+  padding: 4px 1px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  opacity: .65;
+  cursor: pointer;
+}
+
+.draw-tool:hover {
+  opacity: 1;
+}
+
+/* Draw is on: full brightness with a lavender underline. */
+.draw-tool[aria-pressed="true"] {
+  opacity: 1;
+  box-shadow: inset 0 -2px 0 #b798ed;
+}
+
+.draw-tool:focus-visible {
+  outline: 2px solid #b798ed;
+  outline-offset: 3px;
+}
+
+/* Two-row header (narrow screens): center the tools in the top row, between the credits. */
+@media (max-width: 900px) {
+  .draw-tools {
+    top: 21px;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (max-width: 480px) {
+  .draw-tools {
+    top: 19px;
+    gap: 12px;
+  }
+
+  .draw-tool {
+    font-size: 11px;
+  }
+}
+
+/* Page-wide drawing layer: ignores the pointer until Draw is on. */
+.draw-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.draw-layer.is-drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+}

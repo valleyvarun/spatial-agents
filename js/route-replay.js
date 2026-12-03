@@ -1,13 +1,13 @@
-import { WORLD } from './game-core.js';
-import * as THREE from './vendor/three.module.js';
+// End-of-run overhead replay of the player's route.
+import * as THREE from '../vendor/three.module.js';
 import { CityView } from './city-view.js';
 
-// Orthographic projection: 45-degree yaw, 55-degree elevation. Height remains
-// visible, while the entire street network can be read from above.
+// Project a 3D point into the replay's angled overhead 2D view.
 export function projectPoint(x, y, z) {
   return { x: (x - z) * Math.SQRT1_2, y: (x + z) * Math.SQRT1_2 * Math.sin(55 * Math.PI / 180) - y * Math.cos(55 * Math.PI / 180) };
 }
 
+// Interpolate the player's position, heading and battery at a given replay time.
 export function sampleRoute(frames, time) {
   if (!frames.length) return null;
   let low = 0;
@@ -25,9 +25,12 @@ export function sampleRoute(frames, time) {
     battery: (a.battery ?? 1) + ((b.battery ?? 1) - (a.battery ?? 1)) * mix, index: low };
 }
 
+// Format seconds as m:ss.
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
+// Replay viewer: its own renderer, city copy, cursor, light and route trail.
 export class RouteReplay {
+  // Store the canvas and wire up the play, rewind, speed and scrubber controls.
   constructor(canvas, controls, { reducedMotion = false } = {}) {
     this.canvas = canvas;
     this.controls = controls;
@@ -48,6 +51,7 @@ export class RouteReplay {
     this.observer.observe(canvas);
   }
 
+  // Load a finished run and start playing it back.
   setRun(layout, frames, outcome, pickups = []) {
     if (!this.renderer) this.createScene();
     this.layout = layout;
@@ -68,6 +72,7 @@ export class RouteReplay {
     this.resize();
   }
 
+  // Clear the replay and free the city meshes.
   clear() {
     this.frames = [];
     this.playing = false;
@@ -81,6 +86,7 @@ export class RouteReplay {
     }
   }
 
+  // Fit the whole city into the canvas and update the camera.
   resize() {
     if (!this.layout) return;
     const { width, height } = this.canvas.getBoundingClientRect();
@@ -89,9 +95,10 @@ export class RouteReplay {
     this.height = height;
     this.renderer.setSize(Math.ceil(width / 2), Math.ceil(height / 2), false);
     const bounds = [];
-    for (const x of [-54, 54]) for (const z of [-54, 54]) bounds.push(projectPoint(x, 0, z));
-    for (const building of this.layout.buildings) {
-      for (const dx of [-1, 1]) for (const dz of [-1, 1]) bounds.push(projectPoint(building.x + dx * building.size / 2, building.height, building.z + dz * building.size / 2));
+    const edge = this.layout.bounds;
+    for (const x of [edge.minX - 1, edge.maxX + 1]) for (const z of [edge.minZ - 1, edge.maxZ + 1]) bounds.push(projectPoint(x, 0, z));
+    for (const mass of this.layout.masses) {
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) bounds.push(projectPoint(mass.x + dx * mass.width / 2, mass.top, mass.z + dz * mass.depth / 2));
     }
     const minX = Math.min(...bounds.map((point) => point.x));
     const maxX = Math.max(...bounds.map((point) => point.x));
@@ -108,6 +115,7 @@ export class RouteReplay {
     this.draw();
   }
 
+  // Create the replay renderer, lights, city view, cursor and trail.
   createScene() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false });
     this.renderer.setPixelRatio(1);
@@ -117,8 +125,7 @@ export class RouteReplay {
     this.renderer.toneMappingExposure = 1.15;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#000');
-    // Overview lights stay off during playback, then reveal the whole city
-    // once the recorded route ends. Gameplay lighting is unaffected.
+    // Overview lights stay off during playback and light the whole city when it ends.
     this.overviewLight = new THREE.AmbientLight(0xffffff, 0);
     this.overviewFill = new THREE.DirectionalLight(0xeadcff, 0);
     this.overviewFill.position.set(40, 100, 60);
@@ -128,17 +135,7 @@ export class RouteReplay {
     this.camera = new THREE.OrthographicCamera(-70, 70, 60, -60, 0.1, 500);
     this.camera.position.set(100, Math.tan(55 * Math.PI / 180) * Math.SQRT2 * 100, 100);
     this.camera.lookAt(0, 0, 0);
-    const box = (w, h, d, x, y, z) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.material);
-      mesh.position.set(x, y, z);
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
-    };
-    box(108, 0.22, 108, 0, -0.15, 0);
-    for (const street of WORLD.streetCenters) for (const divider of [-2.5, 0, 2.5]) {
-      box(0.06, 0.025, 106, street + divider, 0, 0);
-      box(106, 0.025, 0.06, 0, 0, street + divider);
-    }
+    // Arrow-shaped cursor mesh.
     const shape = new THREE.Shape();
     shape.moveTo(0, 1.15);
     shape.lineTo(-0.7, -0.75);
@@ -152,6 +149,7 @@ export class RouteReplay {
     this.cursor.castShadow = true;
     this.cursor.receiveShadow = true;
     this.scene.add(this.cursor);
+    // Light that follows the cursor.
     this.playerLight = new THREE.PointLight(0xffffff, 145, 38, 1.55);
     this.playerLight.castShadow = true;
     this.playerLight.shadow.mapSize.set(512, 512);
@@ -160,8 +158,7 @@ export class RouteReplay {
     this.playerLight.shadow.bias = -0.001;
     this.playerLight.shadow.normalBias = 0.025;
     this.scene.add(this.playerLight);
-    // A subdued route annotation remains readable without illuminating the city.
-    // Only the traveled portion is shown, never the future route.
+    // Faint route line; only the part already traveled is drawn.
     this.trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
       color: '#80559c', transparent: true, opacity: 0.4, depthTest: false, depthWrite: false,
     }));
@@ -169,6 +166,7 @@ export class RouteReplay {
     this.scene.add(this.trail);
   }
 
+  // Advance playback time each frame while playing.
   update(dt) {
     if (!this.frames.length || !this.width) return;
     if (this.playing && !document.hidden) {
@@ -178,6 +176,7 @@ export class RouteReplay {
     }
   }
 
+  // Update button labels, speed, scrubber and clock.
   syncControls() {
     const finished = this.time >= this.duration;
     this.controls.toggle.textContent = this.playing ? 'Pause' : finished ? 'Replay' : 'Play';
@@ -187,6 +186,7 @@ export class RouteReplay {
     this.controls.clock.textContent = `${clock(Math.min(this.time, this.duration))} / ${clock(this.duration)}`;
   }
 
+  // Render the replay at the current time.
   draw() {
     if (!this.frames.length || !this.width) return;
     const finished = this.time >= this.duration;

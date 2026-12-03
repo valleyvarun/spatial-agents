@@ -1,129 +1,936 @@
+/* Theme colors and base font. */
 :root{color-scheme:dark;--ink:#ddd0f5;--muted:#9381ac;--faint:#77618e;--accent:#b798ed;--line:rgba(185,153,225,.18);font-family:"Segoe UI",Arial,sans-serif;font-synthesis:none}
+/* Box sizing and a full-height page with no scrollbars. */
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+
+/* Site shell: page grid with a header row and a body row. */
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  background: #08050d;
+  color: var(--ink);
+}
+
+/* Site header: three columns (left credits, title, right credits). */
+.site-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 32px;
+  min-height: 52px;
+  padding: 6px 28px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-family: "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Stacked two-line text on the left and right of the header. */
+.header-side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  line-height: 1.1;
+}
+
+.header-left {
+  justify-self: start;
+  text-align: left;
+}
+
+.header-right {
+  justify-self: end;
+  text-align: right;
+}
+
+/* Header text sizes. */
+.header-primary {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.header-secondary {
+  font-size: 11px;
+}
+
+/* Header title. */
+.site-header h1 {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: clamp(16px, 1.7vw, 22px);
+  font-weight: 400;
+  letter-spacing: -.02em;
+  text-align: center;
+}
+
+/* Body area that holds the two frames. */
+.site-body {
+  min-height: 0;
+  padding: 12px;
+}
+
+/* Two equal frames side by side, filling the body. */
+.panel-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  height: 100%;
+}
+
+.panel {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(185, 153, 225, .28);
+  overflow: hidden;
+  background: #000;
+}
+
+/* Right frame: the network diagram canvas fills it (drawn by js/network-diagram.js). */
+.network-diagram {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The live connection lines' canvas fills the same frame, underneath the diagram canvas (drawn by js/network-lines.js). */
+.network-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Soft circular light that follows the pointer inside the header and both frames (position set by js/site.js). */
+.panel-glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.panel-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle 240px at var(--glow-x, 50%) var(--glow-y, 50%),
+    rgba(221, 208, 245, .22), rgba(85, 37, 140, .16) 40%, transparent 72%);
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+
+.panel-glow:hover::before {
+  opacity: 1;
+}
+
+/* Left frame: the top bar, then a column that fills the rest of the frame, centered across it, with the training bar, the game stage and the controls bar. */
+.panel-game {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  overflow: visible;
+}
+
+.game-column {
+  container: column / size;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+/* Stage width: the largest 16:9 box that leaves room for the two 46px bars, their 12px gaps, and 40px clear below (for the training sliders). */
+.game-column > * {
+  --stage-width: min(100cqw, (100cqh - 156px) * 16 / 9);
+}
+
+/* Top bar of the left frame: the game range on the left, the buttons on the right; where the two do not fit side by side the buttons move to a second row, and the column below gets that much shorter. */
+.top-bar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+
+/* Game range: two small number boxes in the look of the Clear game data button, each with a faint label in front of its number; in Training mode with Agent chosen the "Train after every game" tick box follows them. */
+.game-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+
+.range-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(185, 153, 225, .28);
+  background: rgba(12, 7, 20, .85);
+  font-family: Consolas, "Courier New", monospace;
+  cursor: text;
+  transition: border-color .2s;
+}
+
+.range-box:hover {
+  border-color: rgba(185, 153, 225, .55);
+}
+
+.range-box:focus-within {
+  border-color: var(--accent);
+}
+
+.range-label {
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+
+/* The number itself: plain white digits with room for four of them, without the browser's own frame and arrows. */
+.range-input {
+  width: 4ch;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  text-align: right;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.range-input::-webkit-outer-spin-button,
+.range-input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/* The "Train after every game" tick box: a small square that fills with violet when ticked, in front of its label, which turns white with it. */
+.range-check {
+  cursor: pointer;
+}
+
+.range-check[hidden] {
+  display: none;
+}
+
+.check-input {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  border: 1px solid rgba(185, 153, 225, .55);
+  border-radius: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.check-input:checked {
+  border-color: #fff;
+  background: #6c31ab;
+  box-shadow: inset 0 0 0 2px #0c0714;
+}
+
+.check-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.check-input:checked + .range-label {
+  color: #fff;
+}
+
+/* Buttons at the top right of the left frame: Pause / Resume and Stop for the agent's training run (only shown in Training mode with Agent chosen), then Clear game data. */
+.frame-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Clear game data clears the recorded games in the range; Pause / Resume and Stop have the same look. */
+.reset-button,
+.run-button {
+  min-width: 84px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgba(185, 153, 225, .28);
+  border-radius: 0;
+  background: rgba(12, 7, 20, .85);
+  color: #fff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+
+.reset-button:hover,
+.run-button:hover {
+  border-color: rgba(185, 153, 225, .55);
+  background: #1d1230;
+}
+
+.reset-button:focus-visible,
+.run-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Pause / Resume keeps its width when its word changes, Stop is as narrow as its word; outside a run both are dimmed and do not react to the pointer. */
+.run-button {
+  min-width: 0;
+}
+
+#run-pause {
+  min-width: 78px;
+}
+
+.run-button:disabled,
+.run-button:disabled:hover {
+  border-color: rgba(185, 153, 225, .28);
+  background: rgba(12, 7, 20, .85);
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+/* While the agent's training controls are shown, everything in the top bar is a little tighter on all but wide windows, so that it still fits on one row. */
+@media (max-width: 1700px) {
+  .agent-run .game-range,
+  .agent-run .frame-actions {
+    column-gap: 5px;
+  }
+
+  .agent-run .range-box {
+    gap: 6px;
+    padding: 0 7px;
+  }
+
+  .agent-run .range-label {
+    letter-spacing: .08em;
+  }
+
+  .agent-run .reset-button,
+  .agent-run .run-button {
+    padding: 0 9px;
+    letter-spacing: .08em;
+  }
+
+  .agent-run #run-pause {
+    min-width: 62px;
+  }
+}
+
+/* On narrower windows still, the range's labels and numbers take a little less room again. */
+@media (max-width: 1320px) {
+  .agent-run .range-label {
+    letter-spacing: .04em;
+  }
+
+  .agent-run .range-input {
+    width: 3ch;
+  }
+}
+
+/* Training bar above the stage, just under the top bar: the Train model button, then a bar that fills up as the training progresses. */
+.training-bar {
+  flex: none;
+  width: var(--stage-width);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.training-progress {
+  position: relative;
+  grid-column: span 2;
+  min-width: 0;
+  height: 46px;
+  border: 1px solid rgba(185, 153, 225, .28);
+  overflow: hidden;
+  background: rgba(12, 7, 20, .85);
+}
+
+.training-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: #55258c;
+  transition: width .4s linear;
+}
+
+/* The percentage (or a short message) centered on the bar. */
+.training-label {
+  position: absolute;
+  inset: 0;
+  padding: 0 14px;
+  overflow: hidden;
+  color: #fff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: .16em;
+  line-height: 44px;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The game stage: always 16:9, and a size container so the game's own layout scales with it. */
+.game-frame {
+  flex: none;
+  width: var(--stage-width);
+  aspect-ratio: 16 / 9;
+  container: game / size;
+  border: 1px solid rgba(185, 153, 225, .28);
+  overflow: hidden;
+  background: #000;
+}
+
+/* Controls bar: mode dropdown, Human and Agent, matching the stage width and the game's HUD style. */
+.panel-controls {
+  position: relative;
+  flex: none;
+  width: var(--stage-width);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid rgba(185, 153, 225, .28);
+  border-radius: 0;
+  background: rgba(12, 7, 20, .85);
+  color: #fff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s, border-color .2s, box-shadow .2s, transform .1s;
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Mode dropdown: the value sits centered, the "MODE" label on the left and the chevron on the right. */
+.control-select {
+  padding: 0;
+}
+
+.control-select:hover {
+  border-color: rgba(185, 153, 225, .55);
+}
+
+.control-label {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: .18em;
+  pointer-events: none;
+}
+
+.dropdown-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 34px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.dropdown-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dropdown-chevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.4;
+  transition: transform .2s;
+}
+
+.control-select.is-open .dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+/* The option list drops down below the button, in the same dark style with a violet border on the chosen option. */
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -1px;
+  left: -1px;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid rgba(185, 153, 225, .45);
+  background: #0c0714;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .6);
+  outline: none;
+}
+
+/* Only when the window has no room below the button does the list open upward instead (set by js/site.js). */
+.control-select.opens-up .dropdown-list {
+  top: auto;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, .6);
+}
+
+.dropdown-list[hidden] {
+  display: none;
+}
+
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.dropdown-option.is-active {
+  background: #1d1230;
+}
+
+.dropdown-option[aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px #55258c;
+}
+
+/* Human and Agent: dark with white text and a white icon; the active one gets a thick violet border. */
+.control-button:hover {
+  border-color: rgba(185, 153, 225, .55);
+  background: #1d1230;
+}
+
+.control-button[aria-pressed="true"] {
+  border-color: #55258c;
+  box-shadow: inset 0 0 0 2px #55258c;
+}
+
+.control-button[aria-pressed="true"]:hover {
+  border-color: #6c31ab;
+  box-shadow: inset 0 0 0 2px #6c31ab;
+}
+
+.control-button:active {
+  transform: translateY(1px);
+}
+
+/* A disabled choice: dimmed, and it does not react to the pointer. */
+.control-button:disabled,
+.control-button:disabled:hover {
+  border-color: rgba(185, 153, 225, .28);
+  background: rgba(12, 7, 20, .85);
+  opacity: .4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.control-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.control-icon .icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Training shares, hanging just under the controls bar in Training mode (in the clear space below it, so the stage keeps its size): one small box per key and one for I, all the same width. */
+.training-shares {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.training-shares[hidden] {
+  display: none;
+}
+
+/* One share: the key on the left, its percentage on the right, and the slider underneath, in the look of the other controls. */
+.share {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  row-gap: 3px;
+  height: 36px;
+  padding: 4px 8px 5px;
+  border: 1px solid rgba(185, 153, 225, .28);
+  background: rgba(12, 7, 20, .85);
+  color: #fff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+
+.share:hover {
+  border-color: rgba(185, 153, 225, .55);
+}
+
+.share-value {
+  justify-self: end;
+  font-size: 9px;
+  letter-spacing: .06em;
+}
+
+/* The slider: a thin track, violet up to its white handle (js/training-shares.js keeps --share at the slider's value). */
+.share input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.share input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(to right, #6c31ab var(--share, 100%), rgba(185, 153, 225, .28) var(--share, 100%));
+}
+
+.share input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 12px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+
+.share input::-moz-range-track {
+  height: 2px;
+  background: rgba(185, 153, 225, .28);
+}
+
+.share input::-moz-range-progress {
+  height: 2px;
+  background: #6c31ab;
+}
+
+.share input::-moz-range-thumb {
+  width: 6px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+
+.share input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Medium left frame: drop the "MODE" label so the dropdown value has room, and bring the shares closer together. */
+@container column (max-width: 560px) {
+  .control-label {
+    display: none;
+  }
+
+  .training-shares {
+    gap: 4px;
+  }
+
+  .share {
+    padding: 4px 5px 5px;
+  }
+}
+
+/* Narrow left frame: tighter padding and letter spacing. */
+@container column (max-width: 440px) {
+  .control {
+    gap: 7px;
+    padding: 0 8px;
+    letter-spacing: .08em;
+  }
+
+  .control-select {
+    padding: 0;
+  }
+
+  .dropdown-toggle {
+    padding: 0 22px;
+  }
+
+  .dropdown-chevron {
+    right: 8px;
+  }
+
+  .share {
+    padding: 4px 3px 5px;
+    font-size: 10px;
+  }
+
+  .share-value {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+}
+
+/* Tablet: title moves to its own row. */
+@media (max-width: 900px) {
+  .site-header {
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+    padding: 6px 16px 8px;
+  }
+
+  .site-header h1 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Phone: tighter header spacing and smaller text, and a tighter game range. */
+@media (max-width: 480px) {
+  .site-header {
+    padding: 6px 10px 8px;
+    column-gap: 8px;
+  }
+
+  .header-primary {
+    font-size: 12px;
+  }
+
+  .header-secondary {
+    font-size: 10px;
+  }
+
+  .site-body {
+    padding: 8px;
+  }
+
+  .game-range,
+  .range-box {
+    gap: 5px;
+  }
+
+  .range-box {
+    padding: 0 6px;
+  }
+
+  .range-label {
+    letter-spacing: .06em;
+  }
+
+  .range-input {
+    width: 3ch;
+  }
+
+  .panel-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 8px;
+  }
+}
+/* Shared button styles. */
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:wait;opacity:.5}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-#game{position:relative;width:100%;height:100%;height:100dvh;overflow:hidden;isolation:isolate;color:var(--ink)}
+/* Game container and the pixelated 3D canvas. */
+#game{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;color:#fff}
 #scene{display:block;width:100%;height:100%;image-rendering:pixelated;outline:none;touch-action:none}
+/* Edge darkening and the white victory flash. */
 .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 49%,transparent 24%,rgba(3,0,7,.14) 62%,rgba(3,0,7,.62) 100%);z-index:1}
 .victory-flare{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 65% 45%,#fff 0%,#fff7ff 22%,#e5c0ff 56%,#b66af0 100%)}
+/* In-game HUD layers. */
 .hud{position:absolute;z-index:2;pointer-events:none}
 .hud button{pointer-events:auto}
+/* Top HUD: logo and city name. */
 .header{left:40px;right:40px;top:34px;display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
 .brand{display:flex;align-items:center;gap:13px}
-.brand-mark{font-family:Arial,sans-serif;font-size:43px;line-height:1;color:var(--accent);transform:rotate(28deg)}
-h1{font-size:19px;font-weight:600;letter-spacing:.24em;line-height:1.2;margin:0}
-.brand p{font-family:Consolas,"Courier New",monospace;font-size:8px;letter-spacing:.2em;color:var(--muted);margin:8px 0 0}
+.brand-mark{font-family:Arial,sans-serif;font-size:43px;line-height:1;color:#fff;transform:rotate(28deg)}
+.brand-title{display:block;font-size:19px;font-weight:600;letter-spacing:.24em;line-height:1.2;margin:0}
+/* Battery meter, status and recharge/hit notice. */
 .power{width:206px;font-family:Consolas,"Courier New",monospace}
-.power-label{display:flex;align-items:center;justify-content:space-between;font-size:9px;letter-spacing:.12em;color:var(--muted)}
-.power-label b{font-size:23px;line-height:1;font-weight:400;color:var(--ink);letter-spacing:-.05em}
-.power-label small{font-size:10px;color:var(--muted);margin-left:4px}
+.power-label{display:flex;align-items:center;justify-content:space-between;font-size:9px;letter-spacing:.12em;color:#fff}
+.power-label b{font-size:23px;line-height:1;font-weight:400;color:#fff;letter-spacing:-.05em}
+.power-label small{font-size:10px;color:#fff;margin-left:4px}
 .power-meter{display:flex;gap:4px;margin:12px 0 9px;height:9px}
 .power-meter span{flex:1;background:#a183c9;transition:opacity .25s}
 .power-meter span.empty{opacity:.13}
-.power-meta{display:flex;justify-content:space-between;color:var(--faint);font-size:8px;letter-spacing:.12em}
-.power.low .power-meta{color:#c4a5e9}
 .power.low .power-meter{animation:low-power 1.8s ease-in-out infinite}
-.charge-notice{font-family:Consolas,"Courier New",monospace;color:#d7b7fa;font-size:8px;letter-spacing:.04em;line-height:1.5;margin:12px 0 0;text-align:right}
+.charge-notice{font-family:Consolas,"Courier New",monospace;color:#fff;font-size:8px;letter-spacing:.04em;line-height:1.5;margin:12px 0 0;text-align:right}
 .power.recharging .power-meter span:not(.empty){background:#dfc7fc;box-shadow:0 0 9px #b88bef50}
-.beacon-bearing{top:38px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:11px;font-family:Consolas,"Courier New",monospace;font-size:9px;letter-spacing:.14em;color:var(--muted);opacity:0;transition:opacity .5s}
-.bearing-arrow{display:inline-block;color:var(--accent);font-size:25px;line-height:1;transform-origin:center}
-.beacon-bearing b{font-weight:400;color:var(--ink);margin-left:10px;font-size:12px;letter-spacing:0}
-.beacon-bearing small{margin-left:3px;font-size:8px;letter-spacing:0}
-.overlay{position:absolute;z-index:4;inset:0;display:grid;align-items:safe center;overflow-y:auto;overscroll-behavior:contain;padding:115px max(8vw,40px) 100px;background:linear-gradient(90deg,rgba(5,2,10,.88),rgba(5,2,10,.68) 40%,rgba(5,2,10,.06) 78%)}
+/* Start/pause/end overlay and its card. */
+.overlay{position:absolute;z-index:4;inset:0;display:grid;align-items:safe center;overflow-y:auto;overscroll-behavior:contain;padding:115px max(8cqw,40px) 100px;background:linear-gradient(90deg,rgba(5,2,10,.88),rgba(5,2,10,.68) 40%,rgba(5,2,10,.06) 78%)}
 .overlay[hidden]{display:none}
 .intro-card{width:min(460px,100%);margin-top:-10px}
-.eyebrow{display:flex;align-items:center;gap:9px;font-family:Consolas,"Courier New",monospace;font-size:9px;letter-spacing:.17em;line-height:1.8;color:var(--muted)}
-.eyebrow>span{height:5px;width:5px;background:var(--accent);flex-shrink:0}
-h2{font-size:clamp(35px,4.2vw,62px);line-height:1.08;font-weight:400;letter-spacing:-.05em;margin:25px 0 22px}
-#overlay-description{font-size:14px;line-height:1.9;color:#a497b8;margin:0;max-width:390px}
-.intro-details{display:flex;gap:27px;margin:28px 0 0;font-family:Consolas,"Courier New",monospace;font-size:9px;color:#8d7aab}
+/* Overlay eyebrow, headline, description and intro hints. */
+h2{font-size:clamp(24px,4.2cqw,62px);line-height:1.08;font-weight:400;letter-spacing:-.05em;margin:25px 0 22px}
+#overlay-description{font-size:14px;line-height:1.9;color:#fff;margin:0;max-width:390px}
+.intro-details{display:flex;gap:27px;margin:28px 0 0;font-family:Consolas,"Courier New",monospace;font-size:9px;color:#fff}
 .intro-details>span{display:flex;align-items:center;gap:9px}
 .intro-details[hidden]{display:none}
-.mode-picker{display:flex;flex-wrap:wrap;gap:12px 24px;margin:24px 0 0;padding:14px 16px;border:1px solid var(--line);min-width:0}
-.mode-picker[hidden]{display:none}
-.mode-picker legend{font:9px Consolas,monospace;letter-spacing:.1em;padding:0 6px}
-.mode-picker label{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer}
-.mode-picker input{accent-color:#9761bd;margin:0}
-.mode-picker p{flex:0 0 100%;margin:0;font-size:11px;line-height:1.6;opacity:.8}
-body[data-state="won"] .mode-picker{border-color:#54238140}
-body[data-mode="agent"] .beacon-bearing,body[data-mode="agent"][data-state="playing"] .touch-controls,body[data-mode="agent"] .key-cluster,body[data-mode="agent"] .controls>span:not(.controls-divider){display:none}
-.tiny-arrow{width:11px;height:14px;background:#a185c4;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);transform:rotate(25deg)}
-.tiny-cylinder{width:11px;height:13px;border-radius:50% / 20%;background:#a185c4}
-.overlay-actions{display:grid;justify-items:start;gap:14px;min-width:0;margin-top:28px}
-.overlay-actions .intro-note{margin:0;max-width:100%;overflow-wrap:anywhere}
-.primary-button{display:flex;justify-content:space-between;align-items:center;gap:20px;width:min(280px,100%);min-height:52px;padding:14px 20px;border:1px solid #a68ac9;background:#b69bd7;color:#1d102e;font-size:11px;font-weight:600;letter-spacing:.03em;line-height:1.4;text-align:left;transition:background .2s,transform .2s}
-.primary-button:hover:not(:disabled){background:#d0b8ee;transform:translateY(-2px)}
+.tiny-arrow{width:11px;height:14px;background:#fff;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);transform:rotate(25deg)}
+.tiny-cylinder{width:11px;height:13px;border-radius:50% / 20%;background:#fff}
+.tiny-cylinder-dark{background:#000;box-shadow:0 0 0 1px rgba(185,153,225,.45)}
+/* Overlay actions and the main play button. */
+.overlay-actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:14px;min-width:0;margin-top:28px}
+.primary-button{display:flex;justify-content:space-between;align-items:center;gap:20px;width:min(280px,100%);min-height:52px;padding:14px 20px;border:1px solid #fff;background:#55258c;color:#fff;font-size:14px;font-weight:600;letter-spacing:.03em;line-height:1.4;text-align:left;transition:background .2s,border-color .2s,color .2s,transform .2s}
+.primary-button:hover:not(:disabled){background:#000;border-color:#fff;color:#fff;transform:translateY(-2px)}
 .primary-button>span:first-child{min-width:0;overflow-wrap:anywhere}
 .primary-button>span:last-child{flex-shrink:0;font-size:22px;font-weight:400;line-height:1}
-.intro-note{font-family:Consolas,"Courier New",monospace;font-size:8px;letter-spacing:.07em;color:var(--faint);margin:15px 0 0}
-.footer{bottom:29px;left:40px;right:40px;display:flex;justify-content:space-between;align-items:center;gap:25px}
-.objective{display:flex;gap:12px;align-items:center}
-.status-dot{height:5px;width:5px;background:var(--accent);box-shadow:0 0 14px #9e72cc60}
-.label{font-family:Consolas,"Courier New",monospace;font-size:8px;letter-spacing:.18em;color:var(--faint)}
-.objective p{font-size:11px;color:#a092b3;margin:6px 0 0}
-.controls{display:flex;align-items:center;gap:14px;font-family:Consolas,"Courier New",monospace;font-size:8px;color:var(--muted);line-height:1.8;letter-spacing:.08em}
-.controls small{font-size:7px;color:var(--faint)}
-.key-cluster{display:flex;flex-direction:column;align-items:center;gap:3px}
-.key-cluster>div{display:flex;gap:3px}
-kbd{font-family:inherit;display:inline-flex;justify-content:center;align-items:center;min-width:18px;height:18px;padding:1px 4px;border:1px solid var(--line);font-size:8px;border-radius:2px;color:var(--muted);background:#0c071480}
-.controls-divider{width:1px;height:25px;background:var(--line);margin:0 6px}
-.text-button{padding:5px 0;display:flex;align-items:center;gap:8px;background:none;border:0;letter-spacing:.08em;font-size:8px;color:var(--muted)}
-.text-button:hover{color:var(--ink)}
-.restart-icon{font-size:22px;line-height:1}
+/* Number of games, next to the play button in Training mode with Agent chosen: a dark box as tall as the button, with a small label in front of its number. */
+.games-box{display:flex;align-items:center;gap:12px;padding:0 16px;border:1px solid #fff;background:#120b1d;color:#fff;font-family:Consolas,"Courier New",monospace;cursor:text}
+.games-box[hidden]{display:none}
+.games-box:focus-within{border-color:var(--accent)}
+.games-label{font-size:9px;letter-spacing:.18em;text-transform:uppercase}
+.games-input{width:4ch;padding:0;border:0;outline:none;background:none;color:#fff;font:inherit;font-size:16px;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.games-input::-webkit-outer-spin-button,.games-input::-webkit-inner-spin-button{margin:0;-webkit-appearance:none}
+/* Touch control pad layout. */
 .touch-controls{display:none;position:absolute;z-index:3;bottom:100px;right:24px;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:4px;touch-action:none}
-.touch-controls button{border:1px solid #9b7cbc40;background:#180d25b3;color:#c4a5e4;font-size:22px;touch-action:none}
+.touch-controls button{border:1px solid #9b7cbc40;background:#180d25b3;color:#fff;font-size:22px;touch-action:none}
 .touch-controls button:active{background:#634680}
 .touch-controls [data-move="1"]{grid-row:1;grid-column:2}
-.touch-controls [data-steer="-1"]{grid-row:2;grid-column:1}
+.touch-controls [data-turn="-1"]{grid-row:1;grid-column:1}
+.touch-controls [data-turn="1"]{grid-row:1;grid-column:3}
+.touch-controls [data-lane="-1"]{grid-row:2;grid-column:1}
 .touch-controls [data-move="-1"]{grid-row:2;grid-column:2}
-.touch-controls [data-steer="1"]{grid-row:2;grid-column:3}
+.touch-controls [data-lane="1"]{grid-row:2;grid-column:3}
+/* Screen-reader-only text and the no-JavaScript message. */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.no-script{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:30px;background:#08050d;color:var(--ink)}
-body[data-state="playing"] .beacon-bearing,body[data-state="paused"] .beacon-bearing{opacity:1}
-body:not([data-state="playing"]) .footer{opacity:.55}
+.no-script{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:30px;background:#08050d;color:#fff}
+/* Per-state tweaks: dimmed footer, overlay backgrounds. */
 body[data-state="lost"] .overlay,body[data-state="paused"] .overlay{background:linear-gradient(90deg,rgba(5,2,10,.9),rgba(5,2,10,.65) 45%,rgba(5,2,10,.1))}
+/* Victory screen styling. */
 body[data-state="won"] .victory-flare{opacity:1;transition:opacity .85s ease-out}
 body[data-state="won"] .hud{visibility:hidden;opacity:0}
-body[data-state="won"] .overlay{justify-items:center;padding:clamp(24px,5vw,64px);background:transparent;color:#35105c}
+body[data-state="won"] .overlay{justify-items:center;padding:clamp(14px,5cqw,64px);background:transparent;color:#35105c}
 body[data-state="won"] .intro-card{width:min(480px,100%);min-width:0;margin:0;animation:victory-message .55s ease-out .55s both}
-body[data-state="won"] #overlay-title{font-size:clamp(32px,5vw,48px);line-height:1.12;letter-spacing:-.04em;margin:18px 0 20px;text-wrap:balance}
-body[data-state="won"] .eyebrow,body[data-state="won"] .intro-note{color:#623481}
+body[data-state="won"] #overlay-title{font-size:clamp(22px,5cqw,48px);line-height:1.12;letter-spacing:-.04em;margin:18px 0 20px;text-wrap:balance}
 body[data-state="won"] #overlay-description{max-width:100%;font-size:14px;line-height:1.65;color:#583273}
-body[data-state="won"] .primary-button{background:#542381;border-color:#542381;color:#fff5ff;font-size:12px}
-body[data-state="won"] .primary-button:hover{background:#6d319f}
+body[data-state="won"] .primary-button{background:#55258c;border-color:#fff;color:#fff;font-size:14px}
+body[data-state="won"] .primary-button:hover{background:#000;border-color:#fff;color:#fff}
 body[data-state="won"] .primary-button:focus-visible{outline-color:#542381}
 @keyframes victory-message{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+/* Result card width and lost screen styling. */
 body[data-state="won"] .intro-card,body[data-state="lost"] .intro-card{width:min(680px,100%);margin:0;min-width:0}
-body[data-state="lost"] .overlay{justify-items:center;padding:clamp(24px,5vw,64px);background:rgba(5,2,10,.92)}
+body[data-state="lost"] .overlay{justify-items:center;padding:clamp(14px,5cqw,64px);background:rgba(5,2,10,.92)}
 body[data-state="lost"] .hud{visibility:hidden}
-body[data-state="lost"] #overlay-title{font-size:clamp(32px,5vw,48px);line-height:1.12;margin:18px 0 20px}
+body[data-state="lost"] #overlay-title{font-size:clamp(22px,5cqw,48px);line-height:1.12;margin:18px 0 20px}
 body[data-state="lost"] #overlay-description{max-width:100%;line-height:1.65}
-.route-replay{margin-top:24px;background:#120b1d;color:#e7d6f8;border:1px solid #775491;overflow:hidden}
+/* End-of-run results (win, duration and score from results.json): a slim row of three tiles in the replay panel's style, name on the left and value on the right. */
+.run-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 0;font-family:Consolas,"Courier New",monospace;color:#fff}
+.run-results[hidden]{display:none}
+.run-results>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;padding:10px 14px;border:1px solid #775491;background:#120b1d}
+.run-results dt{font-size:9px;letter-spacing:.14em;text-transform:uppercase}
+.run-results dd{margin:0;font-size:18px;line-height:1;letter-spacing:-.04em;white-space:nowrap}
+.run-results small{margin-left:5px;font-size:10px;letter-spacing:0}
+.run-results:not([hidden])+.route-replay{margin-top:10px}
+/* Route replay panel, canvas and controls. */
+.route-replay{margin-top:24px;background:#120b1d;color:#fff;border:1px solid #775491;overflow:hidden}
 .route-replay[hidden]{display:none}
 .replay-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 0}
 .replay-heading h3{margin:0;font-size:13px;font-weight:500}
-.replay-heading span{font:9px Consolas,monospace;letter-spacing:.12em;color:#ad91c4}
-#replay-canvas{display:block;width:100%;height:clamp(220px,34vh,360px);background:#000;image-rendering:pixelated}
+.replay-heading span{font:9px Consolas,monospace;letter-spacing:.12em;color:#fff}
+#replay-canvas{display:block;width:100%;height:clamp(110px,34cqh,360px);background:#000;image-rendering:pixelated}
 .replay-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 16px 14px}
 .replay-controls button{border:1px solid #644a7a;background:#281935;padding:8px 12px;min-height:36px;font-size:11px;line-height:1.2}
 .replay-controls button:hover{background:#463057}
 .replay-controls button:disabled{cursor:default}
-#replay-clock{margin-left:auto;font:10px Consolas,monospace;color:#c0a8d3;white-space:nowrap}
+#replay-clock{margin-left:auto;font:10px Consolas,monospace;color:#fff;white-space:nowrap}
 #replay-scrubber{flex:0 0 100%;width:100%;min-width:0;margin:4px 0 0;accent-color:#d8b5f5;cursor:pointer}
 #replay-scrubber:focus-visible{outline:2px solid #d8b5f5;outline-offset:4px}
+/* Low-battery blink. */
 @keyframes low-power{50%{opacity:.45}}
-@media (pointer:coarse){body[data-state="playing"] .touch-controls{display:grid}.key-cluster,.controls>span:not(.controls-divider){display:none}}
-@media (max-width:760px){.header{top:25px;left:23px;right:23px}.brand{gap:9px}.brand-mark{font-size:32px}h1{font-size:15px}.brand p{font-size:6px;letter-spacing:.1em}.power{width:145px}.power-label{font-size:7px}.power-label b{font-size:19px}.power-meter{gap:3px;height:7px}.power-meta{font-size:7px}.beacon-bearing{top:110px}.overlay{padding:140px 32px 100px;background:linear-gradient(90deg,rgba(5,2,10,.9),rgba(5,2,10,.3))}.intro-card{margin:0}h2{font-size:45px}.eyebrow{font-size:8px;letter-spacing:.1em}.footer{left:23px;right:23px;bottom:23px}.objective p{font-size:10px;max-width:200px;line-height:1.6}.controls{gap:12px}.key-cluster,.controls>span,.restart-text{display:none}.intro-details{gap:20px}}
-@media (max-width:410px){.brand p{display:none}.power{width:125px}h1{font-size:13px}.brand-mark{font-size:26px}.header{left:18px;right:18px}.overlay{padding-left:24px;padding-right:24px}h2{font-size:39px}#overlay-description{font-size:12px}.desktop-break{display:none}.intro-details{font-size:8px}.objective p{max-width:175px}.footer{left:18px;right:18px}}
-@media (max-height:620px) and (min-width:761px){.overlay{padding-top:95px;padding-bottom:70px}h2{font-size:40px;margin:16px 0}.intro-details{margin:20px 0}.header{top:23px}.footer{bottom:20px}.intro-card{margin:0}}
-@media (max-height:500px){.overlay{align-items:start;padding-top:90px;padding-bottom:45px}.intro-card{margin:0}h2{font-size:32px;margin:12px 0}#overlay-description{font-size:12px;line-height:1.6}.intro-details{margin:16px 0}.eyebrow{font-size:8px}.header{top:18px}.footer{bottom:15px}.beacon-bearing{top:24px}}
+/* Play-button reminder: a violet ring that blinks three times (started by js/site.js). */
+.primary-button{position:relative}
+.primary-button::after{content:"";position:absolute;inset:-9px;border:2px solid #55258c;box-shadow:0 0 14px rgba(108,49,171,.85),inset 0 0 10px rgba(108,49,171,.5);opacity:0;pointer-events:none}
+.primary-button.beeping::after{animation:beep .7s ease-in-out 3}
+@keyframes beep{0%,100%{opacity:0;transform:scale(.97)}45%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.primary-button.beeping::after{opacity:1}}
+/* Touch devices show the on-screen touch pad. */
+@media (pointer:coarse){body[data-state="playing"] .touch-controls{display:grid}}
+/* Small screens: compact HUD and overlay. */
+@container game (max-width:760px){.header{top:25px;left:23px;right:23px}.brand{gap:9px}.brand-mark{font-size:32px}.brand-title{font-size:15px}.power{width:145px}.power-label{font-size:7px}.power-label b{font-size:19px}.power-meter{gap:3px;height:7px}.overlay{padding:140px 32px 100px;background:linear-gradient(90deg,rgba(5,2,10,.9),rgba(5,2,10,.3))}.intro-card{margin:0}h2{font-size:45px}.intro-details{gap:20px}}
+/* Very narrow phones. */
+@container game (max-width:410px){.power{width:125px}.brand-title{font-size:13px}.brand-mark{font-size:26px}.header{left:18px;right:18px}.overlay{padding-left:24px;padding-right:24px}h2{font-size:39px}#overlay-description{font-size:12px}.intro-details{font-size:8px}}
+/* Short desktop windows. */
+@container game (max-height:620px) and (min-width:761px){.overlay{padding-top:95px;padding-bottom:70px}h2{font-size:40px;margin:16px 0}.intro-details{margin:20px 0}.header{top:23px}.intro-card{margin:0}}
+/* Very short windows. */
+@container game (max-height:500px){.overlay{align-items:start;padding-top:62px;padding-bottom:12px}.intro-card{margin:0}h2{font-size:30px;margin:8px 0}#overlay-description{font-size:12px;line-height:1.55}.intro-details{margin:14px 0 0}.overlay-actions{margin-top:18px}.header{top:18px}}
+/* Short stages (small laptop frames): compact HUD and a shorter overlay so the play button stays visible. */
+@container game (max-height:340px){.header{top:12px;left:16px;right:16px}.brand{gap:7px}.brand-mark{font-size:24px}.brand-title{font-size:12px}.power{width:120px}.power-label{font-size:6px}.power-label b{font-size:15px}.power-meter{margin:6px 0 5px;height:5px;gap:2px}.charge-notice{margin-top:6px;font-size:7px}.overlay{align-items:start;padding:50px 20px 12px}h2{font-size:20px;margin:8px 0}#overlay-description{font-size:10.5px;line-height:1.5;max-width:340px}.intro-details{display:none}.overlay-actions{margin-top:12px;gap:8px}.primary-button{min-height:38px;padding:8px 14px;width:min(230px,100%);font-size:12px}.primary-button>span:last-child{font-size:16px}body:is([data-state="won"],[data-state="lost"]) #overlay-title{font-size:18px;margin:6px 0 6px}body:is([data-state="won"],[data-state="lost"]) #overlay-description{font-size:10.5px;line-height:1.45}.route-replay{margin-top:10px}.replay-heading{padding:8px 12px 0}.replay-controls{padding:0 12px 10px}}
+/* Very short stages (phones): only the essentials on the overlay and HUD. */
+@container game (max-height:230px){.overlay{padding-top:40px}#overlay-description{display:none}h2{font-size:16px;margin:0}.overlay-actions{margin-top:8px}.primary-button{min-height:32px;padding:6px 12px;width:min(190px,100%);font-size:11px}.power{width:96px}}
+/* End-of-run results on smaller stages: smaller text, tighter tiles, and the value under its name when the stage is very narrow. */
+@container game (max-width:600px){.run-results{gap:6px}.run-results>div{gap:8px;padding:8px 10px}.run-results dt{font-size:8px}.run-results dd{font-size:15px}.run-results small{margin-left:3px;font-size:9px}}
+@container game (max-width:440px){.run-results>div{display:block;padding:6px 8px}.run-results dd{margin-top:4px}}
+@container game (max-height:340px){.run-results{margin-top:8px}.run-results>div{padding:5px 8px}.run-results dd{font-size:13px}.run-results:not([hidden])+.route-replay{margin-top:6px}}
+/* Turn off animations for reduced motion. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* Keep new-run actions outside the scrolling results and replay. */
-body:is([data-state="won"],[data-state="lost"]) .overlay{--end-padding:clamp(12px,3vh,24px);padding:var(--end-padding);overflow:hidden;align-items:center}
-body:is([data-state="won"],[data-state="lost"]) .intro-card{display:flex;flex-direction:column;max-height:calc(100dvh - 2 * var(--end-padding))}
+body:is([data-state="won"],[data-state="lost"]) .overlay{--end-padding:clamp(8px,3cqh,24px);padding:var(--end-padding);overflow:hidden;align-items:center}
+body:is([data-state="won"],[data-state="lost"]) .intro-card{display:flex;flex-direction:column;max-height:calc(100cqh - 2 * var(--end-padding))}
 body:is([data-state="won"],[data-state="lost"]) .intro-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px 8px 12px 4px}
 body:is([data-state="won"],[data-state="lost"]) .overlay-actions{flex-shrink:0;margin-top:0;padding:16px 4px 4px;border-top:1px solid var(--line);gap:10px}
 body[data-state="won"] .overlay-actions{border-top-color:#54238130}
