@@ -7,7 +7,7 @@ import { heartbeatScores, scoreGame } from '../training/scoring.mjs';
 let pendingMutation = Promise.resolve();
 function changeGames(ownerId, player, work) {
   const execute = () => {
-    if (user()?.id !== ownerId) throw new Error('Sign in to the account that recorded this game.');
+    if (user()?.id !== ownerId) throw new Error('The browser session changed before this game could be saved.');
     return work();
   };
   if (navigator.locks) return navigator.locks.request(`afterlight-games-${ownerId}-${player}`, execute);
@@ -89,7 +89,7 @@ export class BrowserRecording {
 
 export function clearRecordings(player, range, active) {
   const ownerId = user()?.id;
-  if (!ownerId) return Promise.reject(new Error('Sign in to clear your recordings.'));
+  if (!ownerId) return Promise.resolve();
   return changeGames(ownerId, player, async () => {
     const number = active?.ownerId === ownerId && active.player === player ? await nextNumber(player) : null;
     await deleteRecordings(player, range);

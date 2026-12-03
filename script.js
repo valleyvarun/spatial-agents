@@ -11,7 +11,7 @@ import { Human } from './js/human.js';
 import { AgentTraining } from './js/agent-training.js';
 import { showActivity, showCircles } from './js/network-diagram.js';
 import { gameRange, rangePlayer, refreshGames } from './js/game-range.js';
-import { hosted, user, notifyCloud } from './js/cloud-store.js';
+import { hosted, user, ensureTrainingUser, notifyCloud } from './js/cloud-store.js';
 
 // Shorthand for querySelector, plus the main game canvas.
 const $ = (selector) => document.querySelector(selector);
@@ -137,7 +137,7 @@ function createGame() {
   // Human mode in training: no network runs in a game the training capture records, so this works out what the diagram's input and output circles show for it.
   const human = new Human();
   // Agent training: in Training mode with Agent chosen the agent plays several games in a row on its own; this starts each next game, and its Pause / Resume and Stop buttons hold or end the run.
-  const run = new AgentTraining({ play: begin, pause, stop: abandon, state: () => game.state });
+  const run = new AgentTraining({ play: startGame, pause, stop: abandon, state: () => game.state });
   // True while a game is running that the human plays; the movement keys and touch buttons only work then.
   const humanPlaying = () => game.state === 'playing' && !agent.playing;
 
@@ -146,7 +146,7 @@ function createGame() {
   resetButton.addEventListener('click', () => {
     resetButton.blur();
     if (hosted && !user()) {
-      window.dispatchEvent(new Event('requestsignin'));
+      notifyCloud('There are no recordings in this browser session to clear.');
       return;
     }
     refreshGames()
@@ -196,34 +196,32 @@ function createGame() {
   function clearInput() {
     pressed.clear();
   }
-  // Play button: resume, start or restart depending on state.
-  function begin() {
-    if (game.state !== 'paused' && needsTrainingAccount()) return;
+  // Starting a hosted recording needs a visitor identity before the first frame.
+  let latestStart = 0;
+  async function startGame(forceRestart = false) {
+    const request = ++latestStart;
+    const resuming = !forceRestart && game.state === 'paused';
+    if (!resuming && hosted && $('#mode-select').value === 'training' && !user()) {
+      notifyCloud('Preparing training…');
+      try {
+        await ensureTrainingUser();
+      } catch (error) {
+        if (request === latestStart) notifyCloud(error.message);
+        return;
+      }
+      if (request !== latestStart) return;
+      notifyCloud('');
+      if ($('#mode-select').value !== 'training') return;
+    }
     clearInput();
-    const resuming = game.state === 'paused';
-    if (game.state === 'paused') game.resume();
-    else if (game.state === 'ready') game.start();
+    if (resuming) game.resume();
+    else if (!forceRestart && game.state === 'ready') game.start();
     else game.restart();
     previousTime = undefined;
+    if (forceRestart) previousState = '';
     if (!resuming) prepareRun();
     syncState();
     focusGame();
-  }
-  // Restart immediately in the next city.
-  function restart() {
-    if (needsTrainingAccount()) return;
-    clearInput();
-    game.restart();
-    previousTime = undefined;
-    previousState = '';
-    prepareRun();
-    syncState();
-    focusGame();
-  }
-  function needsTrainingAccount() {
-    if (!hosted || user() || $('#mode-select').value !== 'training') return false;
-    window.dispatchEvent(new Event('requestsignin'));
-    return true;
   }
 
   // Toggle pause.
@@ -381,11 +379,10 @@ function createGame() {
   // Enable the play button.
   playButton.disabled = false;
   $('#play-label').textContent = 'Enter the dark';
-  playButton.addEventListener('click', begin);
+  playButton.addEventListener('click', () => startGame());
   canvas.addEventListener('pointerdown', focusGame);
   // Keyboard: movement, lanes, turns, pause and restart (dropdowns and text fields keep their own keys); while the agent plays, only pause and restart work.
   window.addEventListener('keydown', (event) => {
-    if (document.querySelector('dialog[open]')) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target.matches?.('select, textarea, input[type="number"]')) return;
     if (event.target.matches?.('input') && event.code.startsWith('Arrow')) return;
@@ -410,9 +407,9 @@ function createGame() {
       pause();
     } else if (event.code === 'KeyR' && !event.repeat) {
       event.preventDefault();
-      restart();
+      startGame(true);
     } else if (event.code === 'Enter' && !event.repeat && event.target === canvas && game.state !== 'playing') {
-      begin();
+      startGame();
     }
   });
   // Stop moving when a key is released.

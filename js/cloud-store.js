@@ -8,6 +8,34 @@ export const hosted = typeof window !== 'undefined' && /^https?:$/.test(location
 export let client = null;
 let currentUser = null;
 export const user = () => currentUser;
+let pendingSession;
+
+export async function ensureTrainingUser() {
+  if (!hosted || currentUser) return currentUser;
+  if (!pendingSession) {
+    // Two tabs opening Training together should use the same stored identity.
+    const restoreOrCreate = async () => {
+      const stored = dataOf(await client.auth.getSession());
+      let session = stored.session;
+      if (!session) {
+        const result = await client.auth.signInAnonymously();
+        if (result.error?.code === 'anonymous_provider_disabled' ||
+            /anonymous.*disabled/i.test(result.error?.message ?? '')) {
+          throw new Error('Guest training is unavailable. The site owner needs to enable anonymous sign-ins in Supabase Auth.');
+        }
+        session = dataOf(result).session;
+      }
+      if (!session?.user) throw new Error('Could not start a training session. Please try again.');
+      updateSession(session);
+      return currentUser;
+    };
+    const operation = navigator.locks
+      ? navigator.locks.request(`spatial.guest.${SUPABASE_URL}`, restoreOrCreate)
+      : restoreOrCreate();
+    pendingSession = operation.finally(() => { pendingSession = null; });
+  }
+  return pendingSession;
+}
 
 export function notifyCloud(message) {
   window.dispatchEvent(new CustomEvent('cloudnotice', { detail: message }));
@@ -20,8 +48,8 @@ const files = {
 const pathFor = (kind, row) => `${row.owner_id}/${row.id}.${files[kind].extension}`;
 
 function ownerId(expected) {
-  if (!currentUser) throw new Error('Sign in to use your training data.');
-  if (expected && currentUser.id !== expected) throw new Error('Sign back in to the account that started this operation.');
+  if (!currentUser) throw new Error('Start a training session to access your saved games.');
+  if (expected && currentUser.id !== expected) throw new Error('The training session changed. Reopen the browser profile that saved these games.');
   return currentUser.id;
 }
 
@@ -141,6 +169,7 @@ async function flush(owner, focusId) {
       if (entry.id === focusId) focusedError = error;
     }
   }
+  window.dispatchEvent(new CustomEvent('syncpending', { detail: Boolean(firstError) }));
   if (firstError) {
     const error = focusedError ?? firstError;
     const message = `Sync pending on this device. Retry sync when connected. ${error.message}`;

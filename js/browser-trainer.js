@@ -5,10 +5,10 @@ import { listRecordings, loadWeights, readFile, saveWeights, user } from './clou
 // are released when training ends. The worker never receives the user's session.
 export async function trainInBrowser({ player, games, shares }, onProgress) {
   const owner = user()?.id;
-  if (!owner) throw new Error('Sign in to train on your recordings.');
+  if (!owner) throw new Error('The training session ended. Try training again.');
   const report = (progress, message) => onProgress({ state: 'running', progress, message });
   const checkOwner = () => {
-    if (user()?.id !== owner) throw new Error('Your account changed during training.');
+    if (user()?.id !== owner) throw new Error('The browser session changed during training.');
   };
   report(0, 'Finding recorded games…');
   // train.py walks sorted folder names (game-10 precedes game-2). Keep that
@@ -38,7 +38,7 @@ export async function trainInBrowser({ player, games, shares }, onProgress) {
       worker.onerror = (event) => reject(new Error(event.message || 'The browser training worker could not start.'));
       worker.onmessageerror = () => reject(new Error('Could not read the training worker response.'));
       worker.onmessage = ({ data }) => {
-        if (user()?.id !== owner) return reject(new Error('Your account changed during training.'));
+        if (user()?.id !== owner) return reject(new Error('The browser session changed during training.'));
         if (data.ready) worker.postMessage({ player, recordings, shares, weights });
         else if (data.error) reject(new Error(data.error));
         else if (data.weights) resolve(data.weights);

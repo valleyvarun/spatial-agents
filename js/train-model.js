@@ -2,7 +2,7 @@
 import { capture } from './training-capture.js';
 import { gameRange, rangePlayer, refreshGames } from './game-range.js';
 import { trainingShares } from './training-shares.js';
-import { hosted, user } from './cloud-store.js';
+import { hosted, ensureTrainingUser } from './cloud-store.js';
 
 // The button, the progress bar, the part of the bar that fills up, and the text on the bar.
 const button = document.getElementById('train-button');
@@ -48,10 +48,6 @@ function offline() {
 // Start the training and follow it to its end, as a click on the button does: the bar is emptied, the last recorded game looked up once more (for a range that follows it), and the promise given back says how the training ended ('done' or 'failed').
 let trainingInBrowser;
 export function train() {
-  if (hosted && !user()) {
-    window.dispatchEvent(new Event('requestsignin'));
-    return Promise.resolve('failed');
-  }
   if (trainingInBrowser) return trainingInBrowser;
   show({ state: 'running', progress: 0 });
   if (hosted) {
@@ -59,6 +55,7 @@ export function train() {
     const shares = trainingShares();
     trainingInBrowser = (async () => {
       try {
+        await ensureTrainingUser();
         await refreshGames();
         const games = gameRange();
         const { trainInBrowser } = await import('./browser-trainer.js');
