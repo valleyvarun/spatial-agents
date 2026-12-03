@@ -1,6 +1,7 @@
 // Agent training: in Training mode with Agent chosen, the agent plays the number of games set next to the play button on its own, one after the other, each of them recorded; with "Train after every game" ticked the network is trained after each game before the next one starts; Pause / Resume and Stop at the top right hold or end the run.
 import { rangePlayer } from './game-range.js';
 import { train } from './train-model.js';
+import { hosted } from './cloud-store.js';
 
 // The controls: the left frame (which gets tighter when they are shown), the number of games next to the play button, the tick box beside the game range, and the two buttons at the top right.
 const frame = document.getElementById('panel-left');
@@ -64,8 +65,12 @@ export class AgentTraining {
     const { games, stops } = this;
     const current = () => games === this.games && stops === this.stops && this.running;
     const showUntil = performance.now() + NEXT_GAME_MS;
-    await saved;
-    if (current() && eachInput.checked) await train();
+    const result = await saved;
+    if (hosted && current() && !result) { this.stop(); return; }
+    if (current() && eachInput.checked) {
+      const state = await train();
+      if (hosted && current() && state === 'failed') { this.stop(); return; }
+    }
     await new Promise((resolve) => { setTimeout(resolve, Math.max(0, showUntil - performance.now())); });
     // Held with Pause: wait here for Resume.
     while (current() && this.held) await new Promise((resolve) => { this.release = resolve; });

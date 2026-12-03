@@ -1,5 +1,6 @@
 // Game range: two number boxes at the top left of the left frame, the first and the last game (by folder number) that Train model learns from and Clear game data deletes; they are about the games the agent played while the mode is Training and Agent is chosen, and about the games a human played otherwise.
 import { FIRST_GAME, askServer } from './training-capture.js';
+import { hosted, newestGame, user, notifyCloud } from './cloud-store.js';
 
 // The two boxes, the mode and the Agent button (which decide whose games the boxes are about), the newest game that has data as the capture server last reported it (null if none, or if the server is not running), and whether the user typed their own last game.
 const fromBox = document.getElementById('game-from');
@@ -36,15 +37,21 @@ export async function refreshGames({ defaults = false } = {}) {
   clearTimeout(retry);
   const player = rangePlayer();
   try {
-    const response = await askServer(`/training/${player}/games`);
-    if (!response.ok) throw new Error(`No answer about the games (${response.status})`);
-    const { last } = await response.json();
+    let last = null;
+    if (hosted) {
+      if (user()) last = await newestGame(player);
+    } else {
+      const response = await askServer(`/training/${player}/games`);
+      if (!response.ok) throw new Error(`No answer about the games (${response.status})`);
+      last = (await response.json()).last;
+    }
     // An answer about the other player's games (the choice changed while it was on its way) is dropped.
     if (player !== rangePlayer()) return;
     newest = last;
-  } catch {
+  } catch (error) {
     // The capture server did not answer (it may not be running yet): ask again shortly, so that the last game shows as soon as it does.
-    retry = setTimeout(refreshGames, RETRY_MS);
+    if (hosted) notifyCloud(`Could not load the game range: ${error.message}`);
+    else retry = setTimeout(refreshGames, RETRY_MS);
   }
   if (defaults) {
     fromBox.value = FIRST_GAME;
@@ -85,6 +92,7 @@ for (const box of [fromBox, toBox]) {
 
 // The last recorded game is looked up again whenever the window comes back to the front.
 window.addEventListener('focus', () => refreshGames());
+if (hosted) window.addEventListener('cloudauth', () => refreshGames({ defaults: true }));
 
 // Start at the defaults.
 fromBox.value = FIRST_GAME;

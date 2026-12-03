@@ -1,29 +1,11 @@
 // Training capture: on every heartbeat of a game played in training mode, by a human or by the agent, saves what the agent sees (a small image), the key pressed or the move made, and the battery level.
 import * as THREE from '../vendor/three.module.js';
+import { HEARTBEAT, VISION } from './training-config.js';
+import { hosted, user, notifyCloud } from './cloud-store.js';
+import { BrowserRecording, clearRecordings } from './cloud-recordings.js';
+export { HEARTBEAT, VISION, FIRST_GAME, KEY_MEMORY, SHORT_TERM, TRAINING_SHARES } from './training-config.js';
 
-// The settings shared with the Python network and trainer: config.json at the top of the project.
-const config = await (await fetch(new URL('../config.json', import.meta.url))).json();
-
-// Heartbeat in game seconds, set once in config.json: one image, one key and the battery level are recorded per beat.
-export const HEARTBEAT = Number(config.heartbeat);
-if (!(HEARTBEAT > 0)) throw new Error('config.json needs a "heartbeat" in seconds, such as 0.5');
-// Vision image size, set once in config.json, and how many times larger the view is rendered before being averaged down.
-export const VISION = Object.freeze({ width: Number(config.vision?.width), height: Number(config.vision?.height), supersample: 4 });
-// Short-term memory (visual), set once in config.json: how many earlier images the network is given, and the smaller size it is given them at.
-export const SHORT_TERM = Object.freeze({ images: Number(config.short_term_memory?.images), width: Number(config.short_term_memory?.width), height: Number(config.short_term_memory?.height) });
-// Key memory (visual), set once in config.json: how many images that show the beacon the network keeps, the smaller size it keeps them at, and what counts as showing the beacon (in the image's top rows, enough pixels that are bright enough, on the scale from 0 for black to 100 for white).
-export const KEY_MEMORY = Object.freeze({
-  images: Number(config.key_memory?.images), width: Number(config.key_memory?.width), height: Number(config.key_memory?.height),
-  beacon: Object.freeze({ rows: Number(config.key_memory?.beacon?.rows), brightness: Number(config.key_memory?.beacon?.brightness), pixels: Number(config.key_memory?.beacon?.pixels) }),
-});
-const wholeNumbers = [VISION.width, VISION.height, ...Object.values(SHORT_TERM), KEY_MEMORY.images, KEY_MEMORY.width, KEY_MEMORY.height, KEY_MEMORY.beacon.rows, KEY_MEMORY.beacon.pixels];
-if (!wholeNumbers.every((value) => Number.isInteger(value) && value > 0) || !(KEY_MEMORY.beacon.brightness > 0)) throw new Error('config.json needs whole numbers for the "vision" size, for the sizes and numbers of images of "short_term_memory" and "key_memory", and for the beacon\'s "rows" and "pixels", and a beacon "brightness"');
-// The first game that is recorded into, trained on and cleared unless the page's first number box says otherwise, set once in config.json: game-0 is left out by default.
-export const FIRST_GAME = Number(config.first_game);
-if (!(Number.isInteger(FIRST_GAME) && FIRST_GAME >= 0)) throw new Error('config.json needs a "first_game": a whole number of 0 or more');
-// Training shares, set once in config.json: what percent of each key's recorded heartbeats (and of those without a key press, I) the training learns from; the sliders under the controls bar start at these.
-export const TRAINING_SHARES = Object.freeze({ ...config.training_shares });
-// The capture server (training/server.mjs) that saves the data; it works wherever the page is opened from, including Live Server.
+// Live Server and the local site send captures to the existing Node/Python service.
 const SERVER = 'http://127.0.0.1:8000';
 // Live Server reloads the page when any project file changes; a reload this soon after a save is caused by our own files.
 const RELOAD_GUARD_MS = 3000;
@@ -57,6 +39,7 @@ export class TrainingCapture {
     this.enabled = enabled;
     this.beat = 0;
     this.folder = null;
+    this.browserRun = null;
     this.failed = false;
     // Whether the current run is a recorded one (every heartbeat takes its image, key and battery level), whether those are still being saved, and how many resets there have been (work from before a reset is dropped).
     this.recording = false;
@@ -91,18 +74,29 @@ export class TrainingCapture {
 
   // A new run starts counting heartbeats from zero and saves into a new game folder of its player ('human' or 'agent'); it is recorded if it starts with Training chosen.
   startRun(player) {
+    this.browserRun?.discard();
     this.beat = 0;
     this.folder = null;
     this.tapped = null;
     this.held = 0;
     this.player = player;
     this.pending = null;
-    this.recording = this.enabled();
+    this.recording = this.enabled() && (!hosted || Boolean(user()));
     this.saving = this.recording;
+    this.browserRun = hosted && this.recording ? new BrowserRecording(player, user().id) : null;
   }
 
   // The game is over: save its result (win, duration in seconds) and have the server create the next game's folders; gives back what the game's results.json then holds (null if the game was not recorded).
   endRun(result) {
+    if (hosted) {
+      const run = this.browserRun;
+      this.browserRun = null;
+      if (!run) return Promise.resolve(null);
+      return run.finish(result, this.pending).catch((error) => {
+        notifyCloud(error.message || 'The recording could not be saved.');
+        return null;
+      });
+    }
     if (!this.folder || this.failed) return Promise.resolve(null);
     const { resets, player, beat, pending } = this;
     const saved = this.folder
@@ -135,12 +129,19 @@ export class TrainingCapture {
   dropRun() {
     const { folder, player } = this;
     this.recording = false;
+    if (hosted) {
+      this.browserRun?.discard();
+      this.browserRun = null;
+      this.saving = false;
+      return Promise.resolve();
+    }
     if (!folder) return Promise.resolve();
     return folder.then((game) => this.resetTraining(player, { from: game, to: game })).catch(() => {});
   }
 
   // Clear game data button: delete the player's recorded games in the given range ({ from, to }, both game numbers); game-0 keeps its emptied folders.
   resetTraining(player, range) {
+    if (hosted) return clearRecordings(player, range, this.browserRun);
     const claiming = this.folder ?? Promise.resolve(null);
     return claiming
       .catch(() => null)
@@ -194,13 +195,8 @@ export class TrainingCapture {
     const key = beat > 0 ? this._keyPressed(move) : 'I';
     const battery = game.battery * 100;
     this._render();
-    // Saving needs the capture server, and stops for a run whose game was cleared; the heartbeat is taken either way.
-    if (this.saving && !this.failed) {
-      const run = this._run();
-      this._saveVision(run, beat);
-      this._saveKey(run, beat, key);
-      this._saveBattery(run, beat, battery);
-    }
+    // The live diagram still receives the heartbeat if saving has stopped.
+    this._saveHeartbeat(beat, key, battery);
     this.beat += 1;
     return { beat, pixels: this.image.data, key, battery };
   }
@@ -208,12 +204,7 @@ export class TrainingCapture {
   // Call on each heartbeat of a recorded run that the agent plays, right after it looked and decided: saves what it saw and the battery level, and as this heartbeat's key the move it made at the heartbeat before (I at the first); the move just made waits for the next heartbeat.
   keep(game, move) {
     if (!this.recording || this.player !== 'agent') return;
-    if (this.saving && !this.failed) {
-      const run = this._run();
-      this._saveVision(run, this.beat);
-      this._saveKey(run, this.beat, this.pending ?? 'I');
-      this._saveBattery(run, this.beat, game.battery * 100);
-    }
+    this._saveHeartbeat(this.beat, this.pending ?? 'I', game.battery * 100);
     this.pending = move;
     this.beat += 1;
   }
@@ -221,6 +212,20 @@ export class TrainingCapture {
   // The run a heartbeat's saves belong to: its player, its game folder (claimed from the server at the first heartbeat), and the resets so far.
   _run() {
     return { player: this.player, folder: (this.folder ??= this._claimGame()), resets: this.resets };
+  }
+
+  _saveHeartbeat(beat, key, battery) {
+    if (!this.saving || this.failed) return;
+    if (hosted) {
+      if (!this.browserRun || this.browserRun.discarded) return;
+      this.context.putImageData(this.image, 0, 0);
+      this.browserRun.add(this.canvas, key, battery);
+      return;
+    }
+    const run = this._run();
+    this._saveVision(run, beat);
+    this._saveKey(run, beat, key);
+    this._saveBattery(run, beat, battery);
   }
 
   // Render exactly what the player sees right now, only without the cursor, then average each block of pixels down into the small image.

@@ -6,6 +6,7 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { promises as fs, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { scoreGame, heartbeatScores } from './scoring.mjs';
 
 // Project root, the data folder (one folder per player, each holding the inputs and the outputs of that player's games), and the address to listen on (this computer only).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,11 +32,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 const records = Object.freeze(Object.fromEntries(PLAYERS.map((player) => [player, { claimed: new Set(), keys: new Map(), battery: new Map() }])));
 // The keys a heartbeat can record: forward, lane right, turn right, none, turn left, lane left, back, and I (inertia) for a heartbeat without a key press.
 const KEYS = new Set(['W', 'D', '>', '0', '<', 'A', 'S', 'I']);
-// Game scores (0 to 100): a win starts at 100 and loses up to 25 for taking long, a loss earns up to 50 for lasting long; a game counts as fully long at 180 seconds.
-const SCORE = Object.freeze({ win: 100, slowWinLoses: 25, longLossEarns: 50, longGame: 180 });
-// Heartbeat scores: the points a heartbeat scores while the battery changes as usual (the steady drain), set once in config.json; a change within this many battery percent of the usual one counts as usual.
 const NEUTRAL_SCORE = Number(CONFIG.heartbeat_scores.neutral);
-const NORMAL_WITHIN = 1;
 // The training started by the Train model button: whether it is running, how far it is (0 to 1), and why it failed if it did.
 const training = { state: 'idle', progress: 0, message: '' };
 let trainer = null;
@@ -120,24 +117,6 @@ async function claimGame(player) {
   }
 }
 
-// A game's score: a quick win is the best (100), a slow win a little lower, a long loss still worth something, a quick loss the worst (0).
-function scoreGame(win, duration) {
-  const long = Math.min(duration, SCORE.longGame) / SCORE.longGame;
-  return Math.round((win ? SCORE.win - SCORE.slowWinLoses * long : SCORE.longLossEarns * long) * 10) / 10;
-}
-
-// A game's heartbeat scores from its battery levels (0 to 100, one per heartbeat): a heartbeat scores NEUTRAL_SCORE points while the battery changes as usual (the steady drain); where it rose (a recharge light) or dropped faster (a monster hit), it gains or loses that many points for every usual heartbeat's worth of battery gained or lost; one more score follows for the end of the game, where a lost game's battery goes to 0.
-function heartbeatScores(levels, lost) {
-  if (!levels.length) return [];
-  const changes = levels.slice(1).map((level, beat) => level - levels[beat]);
-  // The usual change from one heartbeat to the next: the average of the changes close to the middle one of all the game's changes.
-  const middle = changes.length ? [...changes].sort((a, b) => a - b)[Math.floor(changes.length / 2)] : 0;
-  const steady = changes.filter((change) => Math.abs(change - middle) < NORMAL_WITHIN);
-  const usual = steady.length ? steady.reduce((sum, change) => sum + change, 0) / steady.length : 0;
-  const score = (change) => (Math.abs(change - usual) < NORMAL_WITHIN || !usual ? NEUTRAL_SCORE : Math.round(NEUTRAL_SCORE * (1 + (change - usual) / Math.abs(usual))));
-  return [NEUTRAL_SCORE, ...changes.map(score), score(lost ? -levels.at(-1) : usual)];
-}
-
 // Write a finished game's heartbeat scores into game-N/scores.csv, worked out from its battery.csv: one score per row, row K for heartbeat K, then one more row for the end of the game.
 async function writeScores(player, game, lost) {
   const text = await fs.readFile(path.join(inputsFolder(player, game), 'battery.csv'), 'utf8').catch(() => '');
@@ -146,7 +125,7 @@ async function writeScores(player, game, lost) {
     if (row === '') break;
     levels.push(Number(row));
   }
-  await fs.writeFile(scoresFile(player, game), `${heartbeatScores(levels, lost).join('\n')}\n`);
+  await fs.writeFile(scoresFile(player, game), `${heartbeatScores(levels, lost, NEUTRAL_SCORE).join('\n')}\n`);
 }
 
 // Every finished game gets its scores.csv written again, so that all games are scored with the settings of now.

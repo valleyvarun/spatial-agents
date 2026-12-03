@@ -11,6 +11,7 @@ import { Human } from './js/human.js';
 import { AgentTraining } from './js/agent-training.js';
 import { showActivity, showCircles } from './js/network-diagram.js';
 import { gameRange, rangePlayer, refreshGames } from './js/game-range.js';
+import { hosted, user, notifyCloud } from './js/cloud-store.js';
 
 // Shorthand for querySelector, plus the main game canvas.
 const $ = (selector) => document.querySelector(selector);
@@ -144,9 +145,16 @@ function createGame() {
   const resetButton = $('#reset-button');
   resetButton.addEventListener('click', () => {
     resetButton.blur();
+    if (hosted && !user()) {
+      window.dispatchEvent(new Event('requestsignin'));
+      return;
+    }
     refreshGames()
       .then(() => capture.resetTraining(rangePlayer(), gameRange()))
-      .then(() => 'Done', () => 'Failed')
+      .then(() => 'Done', (error) => {
+        if (hosted) notifyCloud(`Could not clear games: ${error.message}`);
+        return 'Failed';
+      })
       .then((label) => {
         resetButton.textContent = label;
         if (label === 'Done') refreshGames({ defaults: true });
@@ -190,6 +198,7 @@ function createGame() {
   }
   // Play button: resume, start or restart depending on state.
   function begin() {
+    if (game.state !== 'paused' && needsTrainingAccount()) return;
     clearInput();
     const resuming = game.state === 'paused';
     if (game.state === 'paused') game.resume();
@@ -202,6 +211,7 @@ function createGame() {
   }
   // Restart immediately in the next city.
   function restart() {
+    if (needsTrainingAccount()) return;
     clearInput();
     game.restart();
     previousTime = undefined;
@@ -210,6 +220,12 @@ function createGame() {
     syncState();
     focusGame();
   }
+  function needsTrainingAccount() {
+    if (!hosted || user() || $('#mode-select').value !== 'training') return false;
+    window.dispatchEvent(new Event('requestsignin'));
+    return true;
+  }
+
   // Toggle pause.
   function pause() {
     clearInput();
@@ -369,6 +385,7 @@ function createGame() {
   canvas.addEventListener('pointerdown', focusGame);
   // Keyboard: movement, lanes, turns, pause and restart (dropdowns and text fields keep their own keys); while the agent plays, only pause and restart work.
   window.addEventListener('keydown', (event) => {
+    if (document.querySelector('dialog[open]')) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target.matches?.('select, textarea, input[type="number"]')) return;
     if (event.target.matches?.('input') && event.code.startsWith('Arrow')) return;

@@ -1,5 +1,5 @@
 // The neural network for the game: the same network as nn.py, written for the browser and run on the same weights.json.
-import { HEARTBEAT, KEY_MEMORY, SHORT_TERM, VISION } from '../js/training-capture.js';
+import { HEARTBEAT, KEY_MEMORY, SHORT_TERM, VISION } from '../js/training-config.js';
 
 // Vision input: the image the agent sees now, one brightness value per pixel (0 is black, 100 is white), row by row from the top left.
 const VISION_INPUTS = VISION.width * VISION.height;

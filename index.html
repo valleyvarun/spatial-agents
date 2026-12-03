@@ -13,6 +13,7 @@
     <script type="module" src="js/site.js"></script>
     <script type="module" src="js/network-diagram.js"></script>
     <script type="module" src="js/train-model.js"></script>
+    <script type="module" src="js/cloud-account.js"></script>
     <!-- Draw & Clear tools: hidden for now. Their code stays in the draw-tools folder; uncomment the two lines below to bring them back.
     <link rel="stylesheet" href="draw-tools/draw-tools.css" />
     <script type="module" src="draw-tools/draw-tools.js"></script>
@@ -41,11 +42,13 @@
           </div>
           <!-- Buttons: Pause / Resume and Stop for the agent's training run (Training mode with Agent chosen only; js/agent-training.js), then Clear game data, which deletes the recorded games in the range (game-0, if it is in the range, keeps its emptied folders). -->
           <div class="frame-actions">
+            <button class="run-button" id="cloud-account-button" type="button" hidden>Sign in</button>
             <button class="run-button" id="run-pause" type="button" title="Hold the agent's games, or carry on with them" hidden disabled>Pause</button>
             <button class="run-button" id="run-stop" type="button" title="End the agent's games; a game that is running is given up" hidden disabled>Stop</button>
             <button class="reset-button" id="reset-button" type="button" title="Delete the recorded games from the first to the last number at the top left">Clear game data</button>
           </div>
         </div>
+        <div class="cloud-notice" id="cloud-notice" role="status" hidden></div>
         <!-- Training bar on top, the game stage (always 16:9) in the middle, and the controls bar underneath. -->
         <div class="game-column">
           <!-- Training bar: the Train model button, and the bar that shows the training progress (js/train-model.js). -->
@@ -144,5 +147,24 @@
       </section>
     </div>
     </div>
+    <dialog id="cloud-account" aria-labelledby="account-title">
+      <form id="account-form">
+        <h2 id="account-title">Training account</h2>
+        <p id="account-info">Sign in to save recordings and model weights. Training runs in this browser.</p>
+        <div id="account-fields">
+          <label>Email<input type="email" id="account-email" autocomplete="username" required /></label>
+          <label>Password<input type="password" id="account-password" autocomplete="current-password" required /></label>
+        </div>
+        <output id="account-message" role="status"></output>
+        <div class="account-actions">
+          <button type="submit" id="account-login">Sign in</button>
+          <button type="submit" id="account-register">Create account</button>
+          <button type="button" id="account-retry" hidden>Retry sync</button>
+          <button type="button" id="account-logout" hidden>Sign out</button>
+          <button type="button" id="account-guest">Play as guest</button>
+          <button type="button" id="account-close">Close</button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

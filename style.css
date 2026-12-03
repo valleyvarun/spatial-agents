@@ -791,6 +791,24 @@ body {
   }
 }
 /* Shared button styles. */
+#cloud-account {
+  width: min(400px, calc(100% - 32px));
+  padding: 24px;
+  background: #110d19;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+#cloud-account::backdrop { background: rgba(3, 2, 6, .78); }
+#cloud-account h2 { margin: 0 0 12px; font-size: 20px; }
+#cloud-account p, #account-message { color: var(--muted); font-size: 14px; }
+#account-fields label { display: grid; gap: 4px; margin: 12px 0; }
+#account-fields input, .account-actions button {
+  background: #20172e; border: 1px solid var(--line); color: var(--ink);
+  padding: 8px 12px; font: inherit;
+}
+.account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.cloud-notice { color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+.frame-actions:has(#cloud-account-button:not([hidden])) { max-width: 100%; flex-wrap: wrap; }
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:wait;opacity:.5}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}

@@ -2,6 +2,7 @@
 import { capture } from './training-capture.js';
 import { gameRange, rangePlayer, refreshGames } from './game-range.js';
 import { trainingShares } from './training-shares.js';
+import { hosted, user } from './cloud-store.js';
 
 // The button, the progress bar, the part of the bar that fills up, and the text on the bar.
 const button = document.getElementById('train-button');
@@ -25,9 +26,9 @@ function show({ state, progress, message }) {
   const percent = Math.round(progress * 100);
   fill.style.width = `${percent}%`;
   bar.setAttribute('aria-valuenow', String(percent));
-  label.textContent = state === 'failed' ? message : `${percent}%`;
+  label.textContent = message && (hosted || state === 'failed') ? message : `${percent}%`;
   // A long failure message may not fit on the bar; pointing at the bar shows all of it.
-  bar.title = state === 'failed' ? message : '';
+  bar.title = message || '';
   button.disabled = state === 'running';
 }
 
@@ -45,8 +46,32 @@ function offline() {
 }
 
 // Start the training and follow it to its end, as a click on the button does: the bar is emptied, the last recorded game looked up once more (for a range that follows it), and the promise given back says how the training ended ('done' or 'failed').
+let trainingInBrowser;
 export function train() {
+  if (hosted && !user()) {
+    window.dispatchEvent(new Event('requestsignin'));
+    return Promise.resolve('failed');
+  }
+  if (trainingInBrowser) return trainingInBrowser;
   show({ state: 'running', progress: 0 });
+  if (hosted) {
+    const player = rangePlayer();
+    const shares = trainingShares();
+    trainingInBrowser = (async () => {
+      try {
+        await refreshGames();
+        const games = gameRange();
+        const { trainInBrowser } = await import('./browser-trainer.js');
+        return await trainInBrowser({ player, games, shares }, show);
+      } catch (error) {
+        show({ state: 'failed', progress: 0, message: error.message });
+        return 'failed';
+      } finally {
+        trainingInBrowser = null;
+      }
+    })();
+    return trainingInBrowser;
+  }
   return refreshGames().then(() => ask('POST')).then(follow, offline);
 }
 
@@ -57,4 +82,4 @@ button.addEventListener('click', () => {
 });
 
 // A training that is running (or has finished) when the page opens is shown straight away.
-ask('GET').then((status) => { if (status.state === 'running' || status.state === 'done') follow(status); }, () => {});
+if (!hosted) ask('GET').then((status) => { if (status.state === 'running' || status.state === 'done') follow(status); }, () => {});

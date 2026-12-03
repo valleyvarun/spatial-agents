@@ -1,6 +1,7 @@
 // Agent mode: on every heartbeat of a game the agent plays, the neural network gets what the agent sees, remembers and knows, and the agent makes the move it decides.
 import { HEARTBEAT } from './training-capture.js';
 import { NeuralNetwork, brightness, decide, remember } from '../neural-network/nn.js';
+import { hosted, loadWeights, notifyCloud } from './cloud-store.js';
 
 export class Agent {
   // `eye` is the training capture: its view (what the player sees, without the cursor) is exactly what the recorded games saved.
@@ -36,9 +37,15 @@ export class Agent {
     this.network = null;
     this.loading = plays;
     if (!plays) return;
-    NeuralNetwork.load()
-      .then((network) => { this.loaded = network; })
-      .catch((error) => console.warn(this.loaded ? 'The agent keeps the weights it loaded before: the newest ones could not be loaded.' : 'The agent cannot play: neural-network/weights.json could not be loaded. Create it with "py neural-network/weights.py".', error))
+    const weights = hosted ? loadWeights().then(({ layers }) => new NeuralNetwork(layers)) : NeuralNetwork.load();
+    weights
+      .then((network) => { if (run === this.runs) this.loaded = network; })
+      .catch((error) => {
+        if (run !== this.runs) return;
+        const message = this.loaded ? 'Using the last loaded weights.' : 'Could not load agent weights.';
+        if (hosted) notifyCloud(`${message} ${error.message}`);
+        console.warn(message, error);
+      })
       .then(() => {
         if (run !== this.runs) return;
         this.network = this.loaded;
